@@ -619,6 +619,177 @@ describe(
       expect(reportCatalogTestResult?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
     });
 
+    it('blocks acyclic DAG violations in search, notifications, audit and bans search from operational/analytical modules (ADR-0015 §2)', async () => {
+      const searchViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { BOARD_COLUMN_ROLES } from '@/modules/kanban';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { ANALYTICS_PERIOD_PRESETS } from '@/modules/analytics';",
+          "import { REPORT_KINDS } from '@/modules/reports';",
+          "import { NOTIFICATION_CATEGORIES } from '@/modules/notifications';",
+          "import { AUDIT_CATEGORIES } from '@/modules/audit';",
+          "import { TeamService } from '@/modules/teams';",
+          "import { normalizeEmail } from '@/modules/users';",
+          "import { DEMO_SEED_VERSION } from '@/modules/demo';",
+          'export const forbiddenSearchImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  BOARD_COLUMN_ROLES,',
+          '  FEEDBACK_STATUSES,',
+          '  ANALYTICS_PERIOD_PRESETS,',
+          '  REPORT_KINDS,',
+          '  NOTIFICATION_CATEGORIES,',
+          '  AUDIT_CATEGORIES,',
+          '  TeamService,',
+          '  normalizeEmail,',
+          '  DEMO_SEED_VERSION,',
+          '];',
+        ].join('\n'),
+        'src/modules/search/application/violation-dag.ts',
+      );
+      const notificationsViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          "import { AUDIT_CATEGORIES } from '@/modules/audit';",
+          "import { ANALYTICS_PERIOD_PRESETS } from '@/modules/analytics';",
+          "import { REPORT_KINDS } from '@/modules/reports';",
+          "import { normalizeEmail } from '@/modules/users';",
+          'export const forbiddenNotificationsImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  FEEDBACK_STATUSES,',
+          '  SEARCH_ENTITY_TYPES,',
+          '  AUDIT_CATEGORIES,',
+          '  ANALYTICS_PERIOD_PRESETS,',
+          '  REPORT_KINDS,',
+          '  normalizeEmail,',
+          '];',
+        ].join('\n'),
+        'src/modules/notifications/application/violation-dag.ts',
+      );
+      const auditViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          "import { NOTIFICATION_CATEGORIES } from '@/modules/notifications';",
+          "import { ANALYTICS_PERIOD_PRESETS } from '@/modules/analytics';",
+          "import { REPORT_KINDS } from '@/modules/reports';",
+          "import { normalizeEmail } from '@/modules/users';",
+          'export const forbiddenAuditImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  FEEDBACK_STATUSES,',
+          '  SEARCH_ENTITY_TYPES,',
+          '  NOTIFICATION_CATEGORIES,',
+          '  ANALYTICS_PERIOD_PRESETS,',
+          '  REPORT_KINDS,',
+          '  normalizeEmail,',
+          '];',
+        ].join('\n'),
+        'src/modules/audit/application/violation-dag.ts',
+      );
+      const authzSearchViolation = await lintSnippet(
+        [
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          'export const forbiddenAuthzSearchImport = SEARCH_ENTITY_TYPES;',
+        ].join('\n'),
+        'src/modules/authorization/domain/violation-dag-search.ts',
+      );
+      const searchBannedFrom = await Promise.all(
+        [
+          'tasks',
+          'projects',
+          'dependencies',
+          'impediments',
+          'bottlenecks',
+          'focus',
+          'feedback',
+          'analytics',
+          'reports',
+        ].map((sourceModule) =>
+          lintSnippet(
+            [
+              "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+              'export const forbiddenSearchImport = SEARCH_ENTITY_TYPES;',
+            ].join('\n'),
+            `src/modules/${sourceModule}/application/violation-dag-search.ts`,
+          ),
+        ),
+      );
+
+      expect(
+        searchViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(11);
+      expect(
+        notificationsViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(8);
+      expect(
+        auditViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(8);
+      expect(
+        authzSearchViolation.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(1);
+      for (const messages of searchBannedFrom) {
+        expect(
+          messages.filter((msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2),
+        ).toHaveLength(1);
+      }
+    });
+
+    it('allows legitimate search, notifications and audit dependencies on authorization and @/shared/* and preserves test files (ADR-0015 §2)', async () => {
+      const validSearchAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { asOrganizationId } from '@/shared/kernel';",
+          'export const validSearchImports = [PERMISSION_CODES, asOrganizationId];',
+        ].join('\n'),
+        'src/modules/search/application/valid-dag.ts',
+      );
+      const validNotificationsAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { asNotificationId } from '@/shared/kernel';",
+          'export const validNotificationsImports = [PERMISSION_CODES, asNotificationId];',
+        ].join('\n'),
+        'src/modules/notifications/application/valid-dag.ts',
+      );
+      const validAuditAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { generateTabularPdf, toCsvRow } from '@/shared/kernel';",
+          'export const validAuditImports = [PERMISSION_CODES, generateTabularPdf, toCsvRow];',
+        ].join('\n'),
+        'src/modules/audit/application/valid-dag.ts',
+      );
+      const [searchDomainTestResult] = await eslint.lintFiles([
+        path.resolve(WORKSPACE_ROOT, 'src/modules/search/domain/search.test.ts'),
+      ]);
+      const [pdfTabularTestResult] = await eslint.lintFiles([
+        path.resolve(WORKSPACE_ROOT, 'src/shared/kernel/pdf-tabular.test.ts'),
+      ]);
+
+      expect(validSearchAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validNotificationsAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validAuditAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(searchDomainTestResult?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(pdfTabularTestResult?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
+    });
+
     it('blocks circular dependencies between real files (import-x/no-cycle)', async () => {
       const [result] = await eslint.lintFiles([path.join(TMP_ALPHA_DIR, 'domain', 'cycle-a.ts')]);
       if (!result) {

@@ -343,6 +343,18 @@ export class DexieFeedbackMessageRepository implements FeedbackMessageRepository
     );
   }
 
+  async listByOrganization(organizationId: OrganizationId): Promise<readonly FeedbackMessage[]> {
+    return withPersistenceErrorHandling('FeedbackMessage.listByOrganization', async () => {
+      const records = await this.table.where('organizationId').equals(organizationId).toArray();
+
+      return records.sort(
+        (a, b) =>
+          parseIsoDateTimeMs(a.createdAt) - parseIsoDateTimeMs(b.createdAt) ||
+          a.id.localeCompare(b.id),
+      );
+    });
+  }
+
   async listByFeedback(
     organizationId: OrganizationId,
     feedbackId: FeedbackId,

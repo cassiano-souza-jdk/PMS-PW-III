@@ -1,5 +1,7 @@
 import type {
+  AuditEventId,
   DateRange,
+  EventActorId,
   OrganizationId,
   PaginatedResult,
   PaginationParams,
@@ -11,6 +13,15 @@ export interface AuditQueryFilters {
   readonly category?: AuditCategory;
   readonly result?: AuditResult;
   readonly dateRange?: DateRange;
+  readonly projectId?: ProjectId;
+  readonly actorId?: EventActorId;
+  readonly resourceType?: string;
+  readonly eventType?: string;
+  readonly searchText?: string;
+}
+
+export interface AuditExportScope {
+  readonly projectIds?: readonly ProjectId[];
 }
 
 /**
@@ -19,6 +30,7 @@ export interface AuditQueryFilters {
  */
 export interface AuditEventRepositoryPort {
   append(event: AuditEvent): Promise<void>;
+  findById(organizationId: OrganizationId, auditEventId: AuditEventId): Promise<AuditEvent | null>;
   listByOrganization(
     organizationId: OrganizationId,
     pagination: PaginationParams,
@@ -30,4 +42,16 @@ export interface AuditEventRepositoryPort {
     pagination: PaginationParams,
     filters?: AuditQueryFilters,
   ): Promise<PaginatedResult<AuditEvent>>;
+  listByProjects(
+    organizationId: OrganizationId,
+    projectIds: readonly ProjectId[],
+    pagination: PaginationParams,
+    filters?: AuditQueryFilters,
+  ): Promise<PaginatedResult<AuditEvent>>;
+  listAllForExport(
+    organizationId: OrganizationId,
+    scope: AuditExportScope,
+    filters?: AuditQueryFilters,
+    maxRows?: number,
+  ): Promise<readonly AuditEvent[]>;
 }

@@ -149,3 +149,13 @@ export {
   toCsvRow,
   type SpreadsheetCellValue,
 } from './spreadsheet-sanitization';
+
+export {
+  encodePdfWinAnsiLiteral,
+  generateTabularPdf,
+  type PdfSubtitleLine,
+  type PdfTabularCellValue,
+  type PdfTabularColumn,
+  type PdfTabularDocumentInput,
+  type PdfTabularSection,
+} from './pdf-tabular';

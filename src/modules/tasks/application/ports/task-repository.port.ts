@@ -86,6 +86,10 @@ export interface TaskExecutionCycleRepositoryPort {
 
 export interface TaskCommentRepositoryPort {
   findById(organizationId: OrganizationId, commentId: TaskCommentId): Promise<TaskComment | null>;
+  listByOrganization(
+    organizationId: OrganizationId,
+    options?: { readonly includeDeleted?: boolean },
+  ): Promise<readonly TaskComment[]>;
   listByTask(
     organizationId: OrganizationId,
     taskId: TaskId,

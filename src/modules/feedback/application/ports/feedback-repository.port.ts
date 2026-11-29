@@ -82,6 +82,7 @@ export interface FeedbackCategoryRepositoryPort {
 }
 
 export interface FeedbackMessageRepositoryPort {
+  listByOrganization(organizationId: OrganizationId): Promise<readonly FeedbackMessage[]>;
   listByFeedback(
     organizationId: OrganizationId,
     feedbackId: FeedbackId,
