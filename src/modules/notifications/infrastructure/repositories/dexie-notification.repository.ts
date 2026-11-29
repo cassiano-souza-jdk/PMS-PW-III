@@ -18,6 +18,7 @@ import {
   type PmsDatabase,
 } from '@/shared/persistence';
 import type {
+  NotificationListOptions,
   NotificationPreferenceRepositoryPort,
   NotificationRepositoryPort,
 } from '../../application/ports/notification-repository.port';
@@ -38,6 +39,13 @@ export class DexieNotificationRepository implements NotificationRepositoryPort {
     return this.db.getTable<Notification, NotificationId>(TRANSACTION_RESOURCES.NOTIFICATIONS);
   }
 
+  async findById(
+    organizationId: OrganizationId,
+    notificationId: NotificationId,
+  ): Promise<Notification | null> {
+    return findOrganizationScopedById(this.table, organizationId, notificationId, 'Notification');
+  }
+
   async findByDeduplicationKey(
     organizationId: OrganizationId,
     deduplicationKey: string,
@@ -51,11 +59,21 @@ export class DexieNotificationRepository implements NotificationRepositoryPort {
     });
   }
 
+  async countUnread(organizationId: OrganizationId, recipientUserId: UserId): Promise<number> {
+    return withPersistenceErrorHandling('Notification.countUnread', async () => {
+      const records = await this.table
+        .where('[organizationId+recipientUserId]')
+        .equals([organizationId, recipientUserId])
+        .toArray();
+      return records.filter((item) => item.readAt === undefined).length;
+    });
+  }
+
   async listByRecipient(
     organizationId: OrganizationId,
     recipientUserId: UserId,
     pagination: PaginationParams,
-    options?: { readonly unreadOnly?: boolean },
+    options?: NotificationListOptions,
   ): Promise<PaginatedResult<Notification>> {
     assertValidPaginationParams(pagination);
 
@@ -65,10 +83,18 @@ export class DexieNotificationRepository implements NotificationRepositoryPort {
         .equals([organizationId, recipientUserId])
         .toArray();
 
-      const filtered =
-        options?.unreadOnly === true
-          ? records.filter((item) => item.readAt === undefined)
-          : records;
+      const filtered = records.filter((item) => {
+        if (options?.unreadOnly === true && item.readAt !== undefined) {
+          return false;
+        }
+        if (options?.category !== undefined && item.category !== options.category) {
+          return false;
+        }
+        if (options?.priority !== undefined && item.priority !== options.priority) {
+          return false;
+        }
+        return true;
+      });
 
       filtered.sort(
         (a, b) =>
@@ -102,6 +128,29 @@ export class DexieNotificationRepository implements NotificationRepositoryPort {
     });
 
     await saveOrganizationScopedEntity(this.table, notification, 'Notification');
+  }
+
+  async saveIfNotExists(notification: Notification): Promise<boolean> {
+    return withPersistenceErrorHandling('Notification.saveIfNotExists', async () => {
+      const existingByDedup = await this.table
+        .where('[organizationId+deduplicationKey]')
+        .equals([notification.organizationId, notification.deduplicationKey])
+        .first();
+
+      if (existingByDedup !== undefined) {
+        return false;
+      }
+
+      try {
+        await saveOrganizationScopedEntity(this.table, notification, 'Notification');
+        return true;
+      } catch (error) {
+        if (error instanceof ConflictError) {
+          return false;
+        }
+        throw error;
+      }
+    });
   }
 
   async markAsRead(

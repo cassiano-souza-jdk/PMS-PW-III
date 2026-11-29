@@ -4,22 +4,45 @@ import type {
   OrganizationId,
   PaginatedResult,
   PaginationParams,
+  Priority,
   UserId,
 } from '@/shared/kernel';
-import type { Notification, NotificationPreference } from '../../domain/notification';
+import type {
+  Notification,
+  NotificationCategory,
+  NotificationPreference,
+} from '../../domain/notification';
+
+export type NotificationPriority = Priority;
+
+export interface NotificationListOptions {
+  readonly unreadOnly?: boolean;
+  readonly category?: NotificationCategory;
+  readonly priority?: NotificationPriority;
+}
 
 export interface NotificationRepositoryPort {
+  findById(
+    organizationId: OrganizationId,
+    notificationId: NotificationId,
+  ): Promise<Notification | null>;
   findByDeduplicationKey(
     organizationId: OrganizationId,
     deduplicationKey: string,
   ): Promise<Notification | null>;
+  countUnread(organizationId: OrganizationId, recipientUserId: UserId): Promise<number>;
   listByRecipient(
     organizationId: OrganizationId,
     recipientUserId: UserId,
     pagination: PaginationParams,
-    options?: { readonly unreadOnly?: boolean },
+    options?: NotificationListOptions,
   ): Promise<PaginatedResult<Notification>>;
   save(notification: Notification): Promise<void>;
+  /**
+   * Idempotently persists a notification only when no record with the same
+   * `[organizationId+deduplicationKey]` already exists. Returns `true` when inserted.
+   */
+  saveIfNotExists(notification: Notification): Promise<boolean>;
   markAsRead(
     organizationId: OrganizationId,
     recipientUserId: UserId,

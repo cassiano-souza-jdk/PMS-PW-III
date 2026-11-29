@@ -367,6 +367,22 @@ export class DexieTaskCommentRepository implements TaskCommentRepositoryPort {
     return findOrganizationScopedById(this.table, organizationId, commentId, 'TaskComment');
   }
 
+  async listByOrganization(
+    organizationId: OrganizationId,
+    options?: { readonly includeDeleted?: boolean },
+  ): Promise<readonly TaskComment[]> {
+    return withPersistenceErrorHandling('TaskComment.listByOrganization', async () => {
+      const records = await this.table.where('organizationId').equals(organizationId).toArray();
+
+      const filtered = filterSoftDeleted(records, options?.includeDeleted);
+      return filtered.sort(
+        (a, b) =>
+          parseIsoDateTimeMs(a.createdAt) - parseIsoDateTimeMs(b.createdAt) ||
+          a.id.localeCompare(b.id),
+      );
+    });
+  }
+
   async listByTask(
     organizationId: OrganizationId,
     taskId: TaskId,

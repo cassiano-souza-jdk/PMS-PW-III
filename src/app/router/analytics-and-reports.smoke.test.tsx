@@ -160,17 +160,12 @@ describe('Phase 10 — Analytics & Reports Routing, Accessible Charts, Customiza
     expect(
       await screen.findByRole(
         'heading',
-        { level: 1, name: ptBRMessages['reports.title'] },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-
-    expect(
-      await screen.findByRole(
-        'heading',
         { level: 3, name: ptBRMessages['reports.kind.PROJECT_DELIVERY_FLOW.title'] },
         { timeout: 5000 },
       ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: ptBRMessages['reports.title'] }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {
