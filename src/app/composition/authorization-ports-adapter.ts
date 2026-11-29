@@ -4,6 +4,8 @@ import {
   type AuthorizationAuditEntry,
   type AuthorizationAuditWriterPort,
   type AuthorizationContextLookupPort,
+  type ExplicitDenyRule,
+  type PermissionGrant,
 } from '@/modules/authorization';
 import { PROJECT_MEMBER_ROLES } from '@/modules/projects';
 import {
@@ -15,7 +17,10 @@ import {
   asTeamId,
   isSoftDeleted,
   type EntityId,
+  type IsoDateTime,
+  type MembershipStatus,
   type OrganizationId,
+  type OrganizationRole,
   type ProjectId,
   type TeamId,
   type UserId,
@@ -197,4 +202,57 @@ export function createAuthorizationAuditWriterAdapter(
       });
     },
   };
+}
+
+export interface ResolvedActorAuthorizationProfile {
+  readonly organizationId: OrganizationId;
+  readonly userId: UserId;
+  readonly role: OrganizationRole;
+  readonly membershipStatus: MembershipStatus;
+  readonly managedProjectIds: readonly ProjectId[];
+  readonly participatedProjectIds: readonly ProjectId[];
+  readonly managedTeamIds: readonly TeamId[];
+  readonly memberTeamIds: readonly TeamId[];
+  readonly grants: readonly PermissionGrant[];
+  readonly explicitDenies: readonly ExplicitDenyRule[];
+}
+
+export async function resolveActorAuthorizationProfile(
+  repositories: AppRepositoriesRegistry,
+  organizationId: OrganizationId,
+  actorUserId: UserId,
+  now: IsoDateTime,
+): Promise<ResolvedActorAuthorizationProfile | null> {
+  const contextLookup = createAuthorizationContextLookupAdapter(repositories);
+  const [membership, scopeSummary, grants, explicitDenies] = await Promise.all([
+    contextLookup.getOrganizationMembership(organizationId, actorUserId),
+    contextLookup.getActorScopeSummary(organizationId, actorUserId),
+    repositories.authorization.permissionGrants.listActiveByGrantee(
+      organizationId,
+      actorUserId,
+      now,
+    ),
+    repositories.authorization.explicitDenyRules.listActiveByTargetUser(
+      organizationId,
+      actorUserId,
+      now,
+    ),
+  ]);
+
+  if (!membership) {
+    return null;
+  }
+
+  return Object.freeze({
+    organizationId,
+    userId: actorUserId,
+    role: membership.role,
+    membershipStatus: membership.status,
+    managedProjectIds: scopeSummary.managedProjectIds,
+    participatedProjectIds: scopeSummary.participatedProjectIds,
+    managedTeamIds: scopeSummary.managedTeamIds,
+    memberTeamIds: scopeSummary.memberTeamIds,
+    grants,
+    explicitDenies,
+  });
 }

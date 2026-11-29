@@ -20,3 +20,14 @@ export type {
   NotificationOrganizationMemberSnapshot,
   NotificationTargetResourceSnapshot,
 } from './application/ports/notification-context.port';
+export {
+  NOTIFIABLE_DOMAIN_EVENT_CATALOG,
+  NotificationService,
+  type ListNotificationsInput,
+  type NotificationCatalogDescriptor,
+  type NotificationPreferenceView,
+  type NotificationServiceDependencies,
+  type OpenNotificationResult,
+  type ProcessDomainEventResult,
+  type UpdateNotificationPreferencesInput,
+} from './application/services/notification-service';

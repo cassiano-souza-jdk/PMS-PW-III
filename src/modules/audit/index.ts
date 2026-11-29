@@ -17,3 +17,21 @@ export type {
   AuditProjectSnapshot,
   AuditUserSnapshot,
 } from './application/ports/audit-context.port';
+export {
+  AUDIT_EXPORT_FORMATS,
+  exportAuditEventsToCsv,
+  exportAuditEventsToJson,
+  exportAuditEventsToPdf,
+  type AuditExportFormat,
+  type AuditExportPayload,
+  type AuditExportRow,
+} from './application/exporters';
+export {
+  AuditService,
+  type AuditEventDetailView,
+  type AuditEventView,
+  type AuditExportResult,
+  type AuditServiceDependencies,
+  type ExportAuditEventsInput,
+  type ListAuditEventsInput,
+} from './application/services/audit-service';

@@ -276,23 +276,42 @@ export class ReportService {
     const validatedOrgId = asOrganizationId(organizationId, 'organizationId');
     const now = this.now();
 
-    const [profile, settings] = await Promise.all([
+    const [profile, settings, explicitDenies] = await Promise.all([
       this.deps.analyticsWorkContext.getActorProfile(validatedOrgId, validatedActorId),
       this.deps.analyticsGovernance.getOrganizationSettings(validatedOrgId),
+      this.deps.explicitDenyRules.listActiveByTargetUser(validatedOrgId, validatedActorId, now),
     ]);
 
     if (!settings?.organizationExists) {
       throw new NotFoundError(`Organization "${validatedOrgId}" was not found.`);
     }
 
-    if (!profile || (profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE) !== MEMBERSHIP_STATUSES.ACTIVE) {
-      assertAuthorized({
-        actor: { isAuthenticated: true, userId: validatedActorId },
-        action: PERMISSION_CODES.REPORT_VIEW,
-        resource: { kind: 'REPORT', exists: true, organizationId: validatedOrgId },
-        context: { now, policyConfig: settings.policyConfig },
-      });
-    }
+    assertAuthorized({
+      actor: {
+        isAuthenticated: true,
+        userId: validatedActorId,
+        ...(profile !== null
+          ? {
+              organizationMembership: {
+                organizationId: profile.organizationId,
+                role: profile.role,
+                status: profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE,
+              },
+              managedProjectIds: profile.managedProjectIds,
+              participatedProjectIds: profile.participatedProjectIds ?? [],
+            }
+          : {}),
+        explicitDenies,
+      },
+      action: PERMISSION_CODES.REPORT_VIEW,
+      resource: {
+        kind: 'REPORT',
+        exists: true,
+        organizationId: validatedOrgId,
+        ownerUserId: validatedActorId,
+      },
+      context: { now, policyConfig: settings.policyConfig },
+    });
 
     return Object.freeze(
       Object.values(REPORT_CATALOG).map((entry) =>

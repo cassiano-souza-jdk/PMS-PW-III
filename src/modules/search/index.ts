@@ -38,3 +38,9 @@ export type {
   SearchTeamSnapshot,
   SearchUserSnapshot,
 } from './application/ports/search-context.port';
+export {
+  SearchService,
+  type ResolveSearchResultAccessInput,
+  type SearchResultAccessResolution,
+  type SearchServiceDependencies,
+} from './application/services/search-service';

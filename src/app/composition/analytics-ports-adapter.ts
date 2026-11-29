@@ -579,8 +579,10 @@ export class DexieAnalyticsPortsAdapter
     weights: AnalyticsCalibratableWeightsSnapshot,
     updatedAt: IsoDateTime,
   ): Promise<AnalyticsOrganizationSettingsSnapshot> {
-    const existingSettings =
-      await this.repositories.settings.organizationSettings.findByOrganization(organizationId);
+    const [org, existingSettings] = await Promise.all([
+      this.repositories.organizations.organizations.findById(organizationId),
+      this.repositories.settings.organizationSettings.findByOrganization(organizationId),
+    ]);
 
     const baseSettings =
       existingSettings ?? createDefaultOrganizationSettings(organizationId, updatedAt);
@@ -596,7 +598,7 @@ export class DexieAnalyticsPortsAdapter
     return Object.freeze({
       organizationId,
       organizationExists: true,
-      isDemoOrganization: false,
+      isDemoOrganization: org?.isDemo ?? false,
       allowManagerViewIndividualProductivity:
         updated.pendingPermissionDefaults.allowManagerViewIndividualProductivity,
       policyConfig: toAuthorizationPolicyConfig(updated),

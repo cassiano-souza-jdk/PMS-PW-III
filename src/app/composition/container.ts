@@ -1,4 +1,5 @@
 import { AnalyticsService } from '@/modules/analytics';
+import { AuditService } from '@/modules/audit';
 import {
   AuthService,
   type EphemeralSessionPointerPort,
@@ -17,9 +18,11 @@ import { FocusService } from '@/modules/focus';
 import { ImpedimentService } from '@/modules/impediments';
 import { InvitationService } from '@/modules/invitations';
 import { KanbanService } from '@/modules/kanban';
+import { NotificationService } from '@/modules/notifications';
 import { OrganizationService } from '@/modules/organizations';
 import { ProjectService } from '@/modules/projects';
 import { ReportService } from '@/modules/reports';
+import { SearchService } from '@/modules/search';
 import { TaskService } from '@/modules/tasks';
 import { TeamService } from '@/modules/teams';
 import { UserService } from '@/modules/users';
@@ -48,17 +51,20 @@ import {
   type PmsDatabase,
 } from '@/shared/persistence';
 import { createAnalyticsPortsAdapter } from './analytics-ports-adapter';
+import { createAuditContextAdapter } from './audit-ports-adapter';
 import {
   createAuthorizationAuditWriterAdapter,
   createAuthorizationContextLookupAdapter,
 } from './authorization-ports-adapter';
 import { ensureDemoOrganizationSeeded, type DemoOrganizationSeedResult } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
+import { createNotificationsContextAdapter } from './notifications-ports-adapter';
 import {
   createProjectBoardInitializerAdapter,
   createProjectTeamLookupAdapter,
 } from './project-ports-adapter';
 import { createRepositoriesRegistry, type AppRepositoriesRegistry } from './repositories-registry';
+import { createSearchContextAdapter } from './search-ports-adapter';
 import {
   createDependencyWorkContextAdapter,
   createImpedimentWorkContextAdapter,
@@ -85,6 +91,9 @@ export interface AppServicesRegistry {
   readonly feedback: FeedbackService;
   readonly analytics: AnalyticsService;
   readonly reports: ReportService;
+  readonly notifications: NotificationService;
+  readonly audit: AuditService;
+  readonly search: SearchService;
   readonly authorization: AuthorizationManagementService;
 }
 
@@ -432,6 +441,33 @@ export function createAppContainer(
       }),
       analytics: analyticsService,
       reports: reportService,
+      notifications: new NotificationService({
+        notifications: resolvedRepositories.notifications.notifications,
+        preferences: resolvedRepositories.notifications.notificationPreferences,
+        context: createNotificationsContextAdapter({
+          repositories: resolvedRepositories,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+        }),
+        logger: resolvedLogger,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      audit: new AuditService({
+        auditEvents: resolvedRepositories.audit.auditEvents,
+        context: createAuditContextAdapter({
+          repositories: resolvedRepositories,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+        }),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      search: new SearchService({
+        context: createSearchContextAdapter({
+          repositories: resolvedRepositories,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+        }),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+      }),
       authorization: new AuthorizationManagementService({
         permissionGrants: resolvedRepositories.authorization.permissionGrants,
         explicitDenyRules: resolvedRepositories.authorization.explicitDenyRules,
@@ -447,6 +483,20 @@ export function createAppContainer(
         ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
       }),
     });
+
+  // Subscribe post-commit domain events to NotificationService with isolated best-effort handling (ADR-0015 §5.1)
+  resolvedEventBus.subscribe(async (event) => {
+    try {
+      await resolvedServices.notifications.processDomainEvent(event);
+    } catch (error: unknown) {
+      resolvedLogger.error('notifications.post_commit_dispatch_failed', {
+        eventId: event.eventId,
+        eventType: event.eventType,
+        organizationId: event.organizationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
 
   return Object.freeze({
     env: resolvedEnv,
