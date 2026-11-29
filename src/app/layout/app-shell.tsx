@@ -32,9 +32,11 @@ import {
   type NotificationCategory,
   type NotificationPriority,
 } from '@/modules/notifications';
+import type { ResolveSearchResultAccessInput, SearchQuery } from '@/modules/search';
+import { GlobalSearchModal } from '@/modules/search/presentation';
 import type { MessageId } from '@/shared/i18n';
 import { asProjectId, asTeamId, type NotificationId, type OrganizationRole } from '@/shared/kernel';
-import { Alert, AlertDescription, Badge, Button, ModalDialog, cn } from '@/shared/ui';
+import { Alert, AlertDescription, Badge, Button, cn } from '@/shared/ui';
 
 interface ThemeOption {
   readonly value: ThemePreference;
@@ -83,7 +85,7 @@ function navLinkClassName({ isActive }: { readonly isActive: boolean }): string 
 export function AppShell() {
   const intl = useIntl();
   const navigate = useNavigate();
-  const { env } = useComposition();
+  const { env, services } = useComposition();
   const { theme, setTheme } = useTheme();
   const { isAuthenticated, user, logout } = useAuth();
   const {
@@ -431,6 +433,42 @@ export function AppShell() {
   const handleLogout = () => {
     void logout(activeOrganizationId ?? undefined);
   };
+
+  const handleSearchFromModal = useCallback(
+    async (query: SearchQuery) => {
+      if (user === null || activeOrganization === null) {
+        return {
+          normalizedTerm: '',
+          totalCount: 0,
+          groups: [],
+        };
+      }
+      return services.search.search(user.id, activeOrganization.id, query);
+    },
+    [activeOrganization, services.search, user],
+  );
+
+  const handleResolveSearchDestinationFromModal = useCallback(
+    async (input: ResolveSearchResultAccessInput) => {
+      if (user === null || activeOrganization === null) {
+        return {
+          entityType: input.entityType,
+          entityId: input.entityId,
+          allowed: false,
+          reason: 'DENIED_OUT_OF_SCOPE',
+        };
+      }
+      return services.search.resolveSearchResultAccess(user.id, activeOrganization.id, input);
+    },
+    [activeOrganization, services.search, user],
+  );
+
+  const handleNavigateFromSearchModal = useCallback(
+    (route: string) => {
+      void navigate(route);
+    },
+    [navigate],
+  );
 
   const activeRoleLabel =
     activeOrganization !== null
@@ -960,26 +998,14 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <ModalDialog
+      <GlobalSearchModal
         isOpen={isSearchModalOpen}
-        titleId="global-search-dialog-title"
-        title={intl.formatMessage({ id: 'search.modal.title' })}
-        descriptionId="global-search-dialog-description"
-        description={intl.formatMessage({ id: 'search.modal.description' })}
-        closeLabel={intl.formatMessage({ id: 'search.modal.closeAction' })}
+        canExecuteSearch={canExecuteSearch}
         onClose={() => setSearchOpenForKey(null)}
-      >
-        <div className="space-y-3">
-          <Alert variant="info">
-            <AlertDescription>
-              {intl.formatMessage({ id: 'search.modal.shortcutNotice' })}
-            </AlertDescription>
-          </Alert>
-          <p className="text-sm text-muted-foreground">
-            {intl.formatMessage({ id: 'search.modal.readyNotice' })}
-          </p>
-        </div>
-      </ModalDialog>
+        onSearch={handleSearchFromModal}
+        onResolveDestination={handleResolveSearchDestinationFromModal}
+        onNavigateToRoute={handleNavigateFromSearchModal}
+      />
 
       <footer className="border-t bg-muted/40">
         <div className="container flex flex-col gap-2 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">

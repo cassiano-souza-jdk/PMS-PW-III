@@ -2021,6 +2021,7 @@ export const ptBRMessages = {
   'notifications.preferences.categoriesDescription':
     'Selecione quais categorias de eventos operacionais devem gerar notificações para você.',
   'notifications.preferences.saveAction': 'Salvar preferências',
+  'notifications.preferences.saving': 'Salvando preferências...',
   'notifications.preferences.saveSuccess': 'Preferências de notificação atualizadas com sucesso.',
   'notifications.preferences.noPermission':
     'Você não possui permissão para gerenciar preferências de notificação.',
@@ -2102,6 +2103,7 @@ export const ptBRMessages = {
   'audit.filters.applyAction': 'Aplicar filtros',
   'audit.filters.clearAction': 'Limpar filtros',
   'audit.filters.invalidDateRange': 'A data inicial deve ser anterior ou igual à data final.',
+  'audit.filters.backToProjects': 'Voltar aos projetos',
 
   'audit.categories.AUTH': 'Autenticação',
   'audit.categories.ORGANIZATION': 'Organização',
@@ -2120,6 +2122,7 @@ export const ptBRMessages = {
   'audit.results.FAILURE': 'Falha',
 
   'audit.table.title': 'Eventos registrados',
+  'audit.table.caption': 'Registros da trilha de auditoria autorizada',
   'audit.table.emptyTitle': 'Nenhum evento encontrado',
   'audit.table.emptyDescription':
     'Nenhum registro de auditoria corresponde aos filtros e escopo autorizados.',
@@ -2194,6 +2197,9 @@ export const ptBRMessages = {
     'Atalho global Ctrl+K (ou Cmd+K no macOS) ativo. Notas internas e itens excluídos logicamente permanecem fora do índice de busca.',
   'search.modal.readyNotice':
     'Os resultados respeitam autorização item a item antes de contagem ou exibição.',
+  'search.modal.viewFullResultsLink': 'Ver resultados completos',
+  'search.modal.keyboardHint':
+    'Use as setas para cima e para baixo para navegar nos resultados e Enter para abrir.',
 
   'search.input.label': 'Termo de pesquisa',
   'search.input.placeholder': 'Digite pelo menos 2 caracteres para buscar...',
@@ -2222,12 +2228,14 @@ export const ptBRMessages = {
   'search.states.idleDescription':
     'Informe pelo menos 2 caracteres para consultar entidades autorizadas na organização ativa.',
   'search.states.tooShortNotice': 'Informe pelo menos {min} caracteres para executar a busca.',
+  'search.states.loading': 'Pesquisando registros autorizados...',
   'search.states.emptyTitle': 'Nenhum resultado autorizado encontrado',
   'search.states.emptyDescription':
     'Tente outro termo ou ajuste os filtros de tipo de entidade e projeto.',
   'search.states.resultsCount': '{count} resultado(s) autorizado(s) encontrado(s)',
   'search.states.groupCount': '{count} item(ns)',
   'search.states.archivedBadge': 'Arquivado',
+  'search.states.toggleGroupAction': 'Alternar exibição do grupo {group}',
 
   'search.actions.openResult': 'Abrir item',
   'search.feedback.destinationDenied':
