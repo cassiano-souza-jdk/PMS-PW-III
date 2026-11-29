@@ -8,6 +8,7 @@ import {
   IconCheck,
   IconDownload,
   IconFolderPlus,
+  IconHistory,
   IconLayoutKanban,
   IconListCheck,
   IconTrash,
@@ -132,6 +133,8 @@ export interface ProjectsPanelProps {
   readonly canOpenBottlenecksByProjectId?: Readonly<Record<string, boolean>>;
   readonly canOpenSelectedProjectAnalytics?: boolean;
   readonly canOpenAnalyticsByProjectId?: Readonly<Record<string, boolean>>;
+  readonly canOpenSelectedProjectAudit?: boolean;
+  readonly canOpenAuditByProjectId?: Readonly<Record<string, boolean>>;
   readonly feedback?: ProjectPanelFeedback | null;
   readonly onToggleIncludeArchived: (next: boolean) => void;
   readonly onSelectProject: (projectId: ProjectId) => void;
@@ -177,6 +180,7 @@ interface SelectedProjectDetailsViewProps {
   readonly canOpenSelectedProjectBoard: boolean;
   readonly canOpenSelectedProjectBottlenecks: boolean;
   readonly canOpenSelectedProjectAnalytics: boolean;
+  readonly canOpenSelectedProjectAudit: boolean;
   readonly isMutatingProject: boolean;
   readonly onOpenBoard: (projectId: ProjectId) => void;
   readonly onUpdateProject: (projectId: ProjectId, input: UpdateProjectInput) => Promise<void>;
@@ -220,6 +224,7 @@ function SelectedProjectDetailsView({
   canOpenSelectedProjectBoard,
   canOpenSelectedProjectBottlenecks,
   canOpenSelectedProjectAnalytics,
+  canOpenSelectedProjectAudit,
   isMutatingProject,
   onOpenBoard,
   onUpdateProject,
@@ -392,6 +397,15 @@ function SelectedProjectDetailsView({
                 <Link to={`/projects/${project.id}/analytics`}>
                   <IconChartBar className="h-4 w-4" aria-hidden="true" />
                   <span>{intl.formatMessage({ id: 'projects.openAnalyticsAction' })}</span>
+                </Link>
+              </Button>
+            ) : null}
+
+            {canOpenSelectedProjectAudit ? (
+              <Button asChild variant="outline" className="min-h-[44px]">
+                <Link to={`/projects/${project.id}/audit`}>
+                  <IconHistory className="h-4 w-4" aria-hidden="true" />
+                  <span>{intl.formatMessage({ id: 'projects.openAuditAction' })}</span>
                 </Link>
               </Button>
             ) : null}
@@ -745,6 +759,8 @@ export function ProjectsPanel({
   canOpenBottlenecksByProjectId = {},
   canOpenSelectedProjectAnalytics = false,
   canOpenAnalyticsByProjectId = {},
+  canOpenSelectedProjectAudit = false,
+  canOpenAuditByProjectId = {},
   feedback = null,
   onToggleIncludeArchived,
   onSelectProject,
@@ -879,6 +895,7 @@ export function ProjectsPanel({
                 const canOpenProjectBottlenecks =
                   canOpenBottlenecksByProjectId[project.id] ?? false;
                 const canOpenProjectAnalytics = canOpenAnalyticsByProjectId[project.id] ?? false;
+                const canOpenProjectAudit = canOpenAuditByProjectId[project.id] ?? false;
 
                 return (
                   <li
@@ -936,7 +953,8 @@ export function ProjectsPanel({
 
                       {canOpenProjectBoard ||
                       canOpenProjectBottlenecks ||
-                      canOpenProjectAnalytics ? (
+                      canOpenProjectAnalytics ||
+                      canOpenProjectAudit ? (
                         <div className="flex flex-wrap gap-2">
                           {canOpenProjectBoard ? (
                             <Button
@@ -967,6 +985,17 @@ export function ProjectsPanel({
                                 <IconChartBar className="h-4 w-4" aria-hidden="true" />
                                 <span>
                                   {intl.formatMessage({ id: 'projects.openAnalyticsAction' })}
+                                </span>
+                              </Link>
+                            </Button>
+                          ) : null}
+
+                          {canOpenProjectAudit ? (
+                            <Button asChild variant="outline" className="min-h-[44px] flex-1">
+                              <Link to={`/projects/${project.id}/audit`}>
+                                <IconHistory className="h-4 w-4" aria-hidden="true" />
+                                <span>
+                                  {intl.formatMessage({ id: 'projects.openAuditAction' })}
                                 </span>
                               </Link>
                             </Button>
@@ -1157,6 +1186,7 @@ export function ProjectsPanel({
               canOpenSelectedProjectBoard={canOpenSelectedProjectBoard}
               canOpenSelectedProjectBottlenecks={canOpenSelectedProjectBottlenecks}
               canOpenSelectedProjectAnalytics={canOpenSelectedProjectAnalytics}
+              canOpenSelectedProjectAudit={canOpenSelectedProjectAudit}
               isMutatingProject={isMutatingProject}
               onOpenBoard={onOpenBoard}
               onUpdateProject={onUpdateProject}

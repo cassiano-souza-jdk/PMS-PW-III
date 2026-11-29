@@ -389,16 +389,37 @@ export function ProjectsPage() {
       includesThirdPartyIndividualMetrics: false,
     });
 
+  const canViewProjectAudit = (
+    project: Pick<
+      ProjectListItem,
+      'id' | 'organizationId' | 'teamId' | 'ownerUserId' | 'deletedAt' | 'archivedAt'
+    >,
+  ): boolean =>
+    can(PERMISSION_CODES.AUDIT_PROJECT_VIEW, {
+      kind: 'AUDIT',
+      id: asEntityId(project.id),
+      exists: true,
+      organizationId: project.organizationId,
+      projectId: project.id,
+      teamId: project.teamId,
+      ownerUserId: project.ownerUserId,
+      deletedAt: project.deletedAt,
+      archivedAt: project.archivedAt,
+    });
+
   const canOpenSelectedProjectBoard =
     selectedProjectSummary !== null && canViewProjectBoard(selectedProjectSummary);
   const canOpenSelectedProjectBottlenecks =
     selectedProjectSummary !== null && canViewProjectBottlenecks(selectedProjectSummary);
   const canOpenSelectedProjectAnalytics =
     selectedProjectSummary !== null && canViewProjectAnalytics(selectedProjectSummary);
+  const canOpenSelectedProjectAudit =
+    selectedProjectSummary !== null && canViewProjectAudit(selectedProjectSummary);
 
   const canOpenBoardByProjectId: Record<string, boolean> = {};
   const canOpenBottlenecksByProjectId: Record<string, boolean> = {};
   const canOpenAnalyticsByProjectId: Record<string, boolean> = {};
+  const canOpenAuditByProjectId: Record<string, boolean> = {};
   for (const project of projects) {
     const targetProject =
       selectedProjectSummary !== null && selectedProjectSummary.id === project.id
@@ -407,6 +428,7 @@ export function ProjectsPage() {
     canOpenBoardByProjectId[project.id] = canViewProjectBoard(targetProject);
     canOpenBottlenecksByProjectId[project.id] = canViewProjectBottlenecks(targetProject);
     canOpenAnalyticsByProjectId[project.id] = canViewProjectAnalytics(targetProject);
+    canOpenAuditByProjectId[project.id] = canViewProjectAudit(targetProject);
   }
 
   const canUnlinkTeam =
@@ -766,6 +788,8 @@ export function ProjectsPage() {
       canOpenBottlenecksByProjectId={canOpenBottlenecksByProjectId}
       canOpenSelectedProjectAnalytics={canOpenSelectedProjectAnalytics}
       canOpenAnalyticsByProjectId={canOpenAnalyticsByProjectId}
+      canOpenSelectedProjectAudit={canOpenSelectedProjectAudit}
+      canOpenAuditByProjectId={canOpenAuditByProjectId}
       feedback={feedback}
       onToggleIncludeArchived={setIncludeArchived}
       onSelectProject={setSelectedProjectId}

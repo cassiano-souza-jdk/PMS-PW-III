@@ -140,6 +140,11 @@ describe('Projects, Participants & Kanban Presentation + Routing + Accessibility
         });
         expect(reportsNavLink).toHaveAttribute('href', '/reports');
         expect(reportsNavLink).toHaveClass('min-h-[44px]');
+        const auditNavLink = within(primaryNav).getByRole('link', {
+          name: ptBRMessages['nav.audit'],
+        });
+        expect(auditNavLink).toHaveAttribute('href', '/audit');
+        expect(auditNavLink).toHaveClass('min-h-[44px]');
 
         // 1. Navega para /projects
         await user.click(
@@ -153,6 +158,9 @@ describe('Projects, Participants & Kanban Presentation + Routing + Accessibility
         expect(
           screen.getAllByRole('link', { name: ptBRMessages['projects.openAnalyticsAction'] })[0],
         ).toHaveAttribute('href', expect.stringMatching(/^\/projects\/.+\/analytics$/));
+        expect(
+          screen.getAllByRole('link', { name: ptBRMessages['projects.openAuditAction'] })[0],
+        ).toHaveAttribute('href', expect.stringMatching(/^\/projects\/.+\/audit$/));
         expect(await axe(container)).toHaveNoViolations();
 
         // 2. Validação inline em criação de projeto (nome curto)
@@ -414,6 +422,9 @@ describe('Projects, Participants & Kanban Presentation + Routing + Accessibility
       const primaryNav = screen.getByRole('navigation', {
         name: ptBRMessages['nav.primaryLabel'],
       });
+      expect(
+        within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.audit'] }),
+      ).not.toBeInTheDocument();
       await user.click(
         within(primaryNav).getByRole('link', { name: ptBRMessages['nav.projects'] }),
       );
@@ -421,6 +432,10 @@ describe('Projects, Participants & Kanban Presentation + Routing + Accessibility
         level: 1,
         name: ptBRMessages['projects.title'],
       });
+
+      expect(
+        screen.queryByRole('link', { name: ptBRMessages['projects.openAuditAction'] }),
+      ).not.toBeInTheDocument();
 
       expect(
         screen.getByText(
@@ -1017,6 +1032,49 @@ describe('Projects, Participants & Kanban Presentation + Routing + Accessibility
       expect(
         screen.getByRole('link', { name: ptBRMessages['kanban.openBottlenecksAction'] }),
       ).toHaveAttribute('href', `/projects/${allowedProject.id}/bottlenecks`);
+      expect(await axe(container)).toHaveNoViolations();
+    },
+  );
+
+  it(
+    'exibe link nav.audit e atalho contextual /projects/:projectId/audit para MANAGER no projeto administrado com 0 violações vitest-axe',
+    { timeout: 25_000 },
+    async () => {
+      const user = userEvent.setup();
+      const { container } = await renderIsolatedApp('/demo');
+
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['auth.demo.title'],
+      });
+      await user.click(screen.getByRole('button', { name: 'Entrar como Gestor' }));
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['organizations.title'],
+      });
+
+      const primaryNav = screen.getByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      const managerAuditNavLink = await within(primaryNav).findByRole('link', {
+        name: ptBRMessages['nav.audit'],
+      });
+      expect(managerAuditNavLink).toHaveAttribute('href', '/audit');
+      expect(managerAuditNavLink).toHaveClass('min-h-[44px]');
+
+      await user.click(
+        within(primaryNav).getByRole('link', { name: ptBRMessages['nav.projects'] }),
+      );
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['projects.title'],
+      });
+
+      const projectAuditLinks = await screen.findAllByRole('link', {
+        name: ptBRMessages['projects.openAuditAction'],
+      });
+      expect(projectAuditLinks.length).toBeGreaterThanOrEqual(1);
+      expect(projectAuditLinks[0]).toHaveAttribute('href', `/projects/${DEMO_PROJECT_ID}/audit`);
       expect(await axe(container)).toHaveNoViolations();
     },
   );

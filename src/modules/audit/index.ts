@@ -1,15 +1,37 @@
 export {
   AUDIT_CATEGORIES,
+  AUDIT_CATEGORY_LIST,
+  AUDIT_EXPORT_FORMATS,
+  AUDIT_EXPORT_FORMAT_LIST,
   AUDIT_RESULTS,
+  AUDIT_RESULT_LIST,
+  AUDIT_VIEW_SCOPES,
+  createAuditExportBlobResult,
+  type AuditActorOption,
   type AuditCategory,
   type AuditEvent,
+  type AuditEventDetailView,
+  type AuditEventView,
+  type AuditExportBlobResult,
+  type AuditExportFormat,
+  type AuditExportMetadata,
+  type AuditExportPayload,
+  type AuditExportResult,
+  type AuditExportRow,
+  type AuditExportScope,
+  type AuditFilterFormState,
+  type AuditPaginatedResult,
+  type AuditPaginationState,
+  type AuditPanelFeedback,
+  type AuditProjectScopeOption,
+  type AuditQueryFilters,
   type AuditResult,
-} from './domain/audit-event';
-export type {
-  AuditEventRepositoryPort,
-  AuditExportScope,
-  AuditQueryFilters,
-} from './application/ports/audit-repository.port';
+  type AuditSanitizedDetailView,
+  type AuditViewScope,
+  type ExportAuditEventsInput,
+  type ListAuditEventsInput,
+} from './application/contracts';
+export type { AuditEventRepositoryPort } from './application/ports/audit-repository.port';
 export type {
   AuditActorProfileSnapshot,
   AuditContextPort,
@@ -18,20 +40,8 @@ export type {
   AuditUserSnapshot,
 } from './application/ports/audit-context.port';
 export {
-  AUDIT_EXPORT_FORMATS,
   exportAuditEventsToCsv,
   exportAuditEventsToJson,
   exportAuditEventsToPdf,
-  type AuditExportFormat,
-  type AuditExportPayload,
-  type AuditExportRow,
 } from './application/exporters';
-export {
-  AuditService,
-  type AuditEventDetailView,
-  type AuditEventView,
-  type AuditExportResult,
-  type AuditServiceDependencies,
-  type ExportAuditEventsInput,
-  type ListAuditEventsInput,
-} from './application/services/audit-service';
+export { AuditService, type AuditServiceDependencies } from './application/services/audit-service';

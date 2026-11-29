@@ -1,12 +1,27 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
-import { createAppContainer } from '@/app/composition';
+import {
+  DEMO_ADMIN_USER_ID,
+  DEMO_ORG_ID,
+  DEMO_TASK_IDS,
+  createAppContainer,
+  type AppCompositionContainer,
+} from '@/app/composition';
+import { NOTIFICATION_POLL_INTERVAL_MS } from '@/app/providers';
 import { appRoutes } from '@/app/router/routes';
+import { InMemoryEphemeralSessionPointer } from '@/modules/authentication/infrastructure/session/ephemeral-session-pointer';
+import {
+  NOTIFICATION_CATEGORIES,
+  buildNotificationDeduplicationKey,
+} from '@/modules/notifications';
 import { ptBRMessages } from '@/shared/i18n';
+import { PRIORITIES, asEventId, asIsoDateTime, asNotificationId } from '@/shared/kernel';
 import { createLogger, createMemoryLogSink } from '@/shared/logging';
+import { PMS_DATABASE_NAME, ensureDatabaseOpen } from '@/shared/persistence';
 import { App } from './App';
 
 function renderAppAt(initialPath: string) {
@@ -27,14 +42,48 @@ function renderAppAt(initialPath: string) {
 }
 
 describe('App foundation shell, routing, theme and accessibility', () => {
+  let activeContainer: AppCompositionContainer | null = null;
+
+  async function cleanupActiveContainer(): Promise<void> {
+    if (activeContainer !== null) {
+      if (activeContainer.db.isOpen()) {
+        activeContainer.db.close();
+      }
+      await activeContainer.db.delete();
+      activeContainer = null;
+    }
+  }
+
+  async function createIsolatedContainer(): Promise<AppCompositionContainer> {
+    const sink = createMemoryLogSink();
+    const logger = createLogger({ minLevel: 'warn', sink });
+    const container = createAppContainer({
+      logger,
+      ephemeralSessionPointer: new InMemoryEphemeralSessionPointer(),
+      dbOptions: {
+        databaseName: `${PMS_DATABASE_NAME}_app_shell_${crypto.randomUUID()}`,
+        indexedDB: new IDBFactory(),
+        IDBKeyRange,
+      },
+    });
+    await ensureDatabaseOpen(container.db);
+    activeContainer = container;
+    return container;
+  }
+
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.documentElement.classList.remove('dark');
     delete document.documentElement.dataset.theme;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await cleanupActiveContainer();
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.documentElement.classList.remove('dark');
     delete document.documentElement.dataset.theme;
   });
@@ -63,6 +112,17 @@ describe('App foundation shell, routing, theme and accessibility', () => {
     ).not.toBeInTheDocument();
     expect(
       within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.reports'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.audit'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: ptBRMessages['search.trigger.ariaLabel'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: new RegExp(ptBRMessages['notifications.bell.label'], 'i'),
+      }),
     ).not.toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main-content');
@@ -131,4 +191,246 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it(
+    'executa polling híbrido de 30s no NotificationProvider, pausa com document.hidden, reconsulta em focus/visibilitychange e limpa timers no unmount',
+    { timeout: 20_000 },
+    async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const originalHiddenDescriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+
+      try {
+        const container = await createIsolatedContainer();
+        await container.seedDemoOrganization();
+        await container.services.auth.enterDemoProfile({ role: 'ADMIN' });
+
+        const getUnreadCountSpy = vi.spyOn(container.services.notifications, 'getUnreadCount');
+        const listNotificationsSpy = vi.spyOn(
+          container.services.notifications,
+          'listNotifications',
+        );
+
+        const router = createMemoryRouter(appRoutes, {
+          initialEntries: ['/organizations'],
+        });
+
+        const view = render(<App container={container} router={router} />);
+
+        await waitFor(() => {
+          expect(getUnreadCountSpy).toHaveBeenCalledTimes(1);
+          expect(listNotificationsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        // Polling de 30s com aba visível
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_INTERVAL_MS);
+        });
+        await waitFor(() => {
+          expect(getUnreadCountSpy).toHaveBeenCalledTimes(2);
+          expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
+        });
+
+        // Pausa quando document.hidden === true
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        act(() => {
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_INTERVAL_MS * 2);
+        });
+        expect(getUnreadCountSpy).toHaveBeenCalledTimes(2);
+
+        // Reconsulta ao recuperar visibilidade
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+        act(() => {
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await waitFor(() => {
+          expect(getUnreadCountSpy).toHaveBeenCalledTimes(3);
+          expect(listNotificationsSpy).toHaveBeenCalledTimes(3);
+        });
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        });
+
+        // Reconsulta ao recuperar foco da janela
+        act(() => {
+          window.dispatchEvent(new Event('focus'));
+        });
+        await waitFor(() => {
+          expect(getUnreadCountSpy).toHaveBeenCalledTimes(4);
+        });
+
+        // Limpeza garantida no unmount
+        view.unmount();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_INTERVAL_MS * 2);
+        });
+        act(() => {
+          window.dispatchEvent(new Event('focus'));
+        });
+        expect(getUnreadCountSpy).toHaveBeenCalledTimes(4);
+      } finally {
+        if (originalHiddenDescriptor !== undefined) {
+          Object.defineProperty(document, 'hidden', originalHiddenDescriptor);
+        } else {
+          delete (document as unknown as { hidden?: boolean }).hidden;
+        }
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it(
+    'renderiza sininho com badge aria-live, popover acessível com Escape e alerta de acesso revogado, gatilho Ctrl+K e link nav.audit com 0 violações vitest-axe',
+    { timeout: 25_000 },
+    async () => {
+      const user = userEvent.setup();
+      const appContainer = await createIsolatedContainer();
+      await appContainer.seedDemoOrganization();
+
+      const validNotificationId = asNotificationId('11111111-1111-4111-8111-111111111101');
+      const revokedNotificationId = asNotificationId('11111111-1111-4111-8111-111111111102');
+
+      await appContainer.repositories.notifications.notifications.save({
+        id: validNotificationId,
+        organizationId: DEMO_ORG_ID,
+        recipientUserId: DEMO_ADMIN_USER_ID,
+        eventId: asEventId('22222222-2222-4222-8222-222222222201'),
+        deduplicationKey: buildNotificationDeduplicationKey(
+          asEventId('22222222-2222-4222-8222-222222222201'),
+          DEMO_ADMIN_USER_ID,
+        ),
+        category: NOTIFICATION_CATEGORIES.TASK,
+        priority: PRIORITIES.HIGH,
+        titleKey: 'notifications.events.task_assigned',
+        summaryMetadata: { taskId: DEMO_TASK_IDS.FOUNDATION_TASK },
+        resourceType: 'Task',
+        resourceId: DEMO_TASK_IDS.FOUNDATION_TASK,
+        createdAt: asIsoDateTime('2026-11-29T18:00:00.000Z'),
+      });
+      await appContainer.repositories.notifications.notifications.save({
+        id: revokedNotificationId,
+        organizationId: DEMO_ORG_ID,
+        recipientUserId: DEMO_ADMIN_USER_ID,
+        eventId: asEventId('22222222-2222-4222-8222-222222222202'),
+        deduplicationKey: buildNotificationDeduplicationKey(
+          asEventId('22222222-2222-4222-8222-222222222202'),
+          DEMO_ADMIN_USER_ID,
+        ),
+        category: NOTIFICATION_CATEGORIES.FEEDBACK,
+        priority: PRIORITIES.MEDIUM,
+        titleKey: 'notifications.events.feedback_assigned',
+        summaryMetadata: {},
+        resourceType: 'Task',
+        resourceId: '99999999-9999-4999-8999-999999999999',
+        createdAt: asIsoDateTime('2026-11-29T18:05:00.000Z'),
+      });
+
+      const router = createMemoryRouter(appRoutes, {
+        initialEntries: ['/demo'],
+      });
+      const { container } = render(<App container={appContainer} router={router} />);
+
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['auth.demo.title'],
+      });
+      await user.click(screen.getByRole('button', { name: 'Entrar como Administrador' }));
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['organizations.title'],
+      });
+
+      const primaryNav = screen.getByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      const auditLink = within(primaryNav).getByRole('link', { name: ptBRMessages['nav.audit'] });
+      expect(auditLink).toHaveAttribute('href', '/audit');
+      expect(auditLink).toHaveClass('min-h-[44px]');
+
+      const searchTrigger = screen.getByRole('button', {
+        name: ptBRMessages['search.trigger.ariaLabel'],
+      });
+      expect(searchTrigger).toHaveClass('min-h-[44px]');
+
+      const bellButton = screen.getByRole('button', {
+        name: new RegExp(ptBRMessages['notifications.bell.label'], 'i'),
+      });
+      expect(bellButton).toHaveClass('min-h-[44px]');
+      const liveBadge = bellButton.querySelector('[aria-live="polite"]');
+      expect(liveBadge).not.toBeNull();
+      await waitFor(() => {
+        expect(liveBadge).toHaveTextContent('2');
+      });
+
+      // Abre popover do sininho e testa foco + Escape
+      await user.click(bellButton);
+      const popover = await screen.findByRole('dialog', {
+        name: ptBRMessages['notifications.popover.title'],
+      });
+      expect(
+        within(popover).getByRole('link', {
+          name: ptBRMessages['notifications.popover.openAllLink'],
+        }),
+      ).toHaveAttribute('href', '/notifications');
+      expect(
+        within(popover).getByRole('link', {
+          name: ptBRMessages['notifications.popover.preferencesLink'],
+        }),
+      ).toHaveAttribute('href', '/notifications/preferences');
+      expect(await axe(container)).toHaveNoViolations();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('dialog', { name: ptBRMessages['notifications.popover.title'] }),
+        ).not.toBeInTheDocument();
+      });
+      expect(bellButton).toHaveFocus();
+
+      // Reabre popover e tenta abrir notificação cujo recurso não está disponível
+      await user.click(bellButton);
+      const reopenedPopover = await screen.findByRole('dialog', {
+        name: ptBRMessages['notifications.popover.title'],
+      });
+      const openButtons = within(reopenedPopover).getAllByRole('button', {
+        name: ptBRMessages['notifications.popover.openAction'],
+      });
+      await user.click(openButtons[0]!);
+      expect(await within(reopenedPopover).findByRole('alert')).toHaveTextContent(
+        ptBRMessages['notifications.popover.accessRevokedAlert'],
+      );
+      await waitFor(() => {
+        expect(liveBadge).toHaveTextContent('1');
+      });
+
+      // Marca todas como lidas
+      await user.click(
+        within(reopenedPopover).getByRole('button', {
+          name: ptBRMessages['notifications.popover.markAllAsReadAction'],
+        }),
+      );
+      await waitFor(() => {
+        expect(liveBadge).toHaveTextContent('0 não lida(s)');
+      });
+
+      await user.keyboard('{Escape}');
+
+      // Aciona busca global via atalho Ctrl+K
+      await user.keyboard('{Control>}k{/Control}');
+      const searchDialog = await screen.findByRole('dialog', {
+        name: ptBRMessages['search.modal.title'],
+      });
+      expect(searchDialog).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('dialog', { name: ptBRMessages['search.modal.title'] }),
+        ).not.toBeInTheDocument();
+      });
+    },
+  );
 });

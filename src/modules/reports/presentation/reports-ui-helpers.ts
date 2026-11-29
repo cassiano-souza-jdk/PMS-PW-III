@@ -147,7 +147,7 @@ export function formatReportCellValue(value: ReportCellValue, intl: IntlShape): 
     return '—';
   }
   if (typeof value === 'boolean') {
-    return value ? 'Sim' : 'Não';
+    return intl.formatMessage({ id: value ? 'common.yes' : 'common.no' });
   }
   if (typeof value === 'number') {
     return intl.formatNumber(value);

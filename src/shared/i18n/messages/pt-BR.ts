@@ -15,6 +15,9 @@ export const ptBRMessages = {
   'nav.feedback': 'Feedbacks',
   'nav.analytics': 'Analytics e Dashboards',
   'nav.reports': 'Relatórios',
+  'nav.notifications': 'Notificações',
+  'nav.audit': 'Auditoria',
+  'nav.search': 'Busca global',
   'nav.invitations': 'Convites',
   'nav.permissions': 'Permissões',
   'nav.profile': 'Perfil',
@@ -404,6 +407,7 @@ export const ptBRMessages = {
   'projects.openTasksAction': 'Lista de tarefas',
   'projects.openBottlenecksAction': 'Gargalos do projeto',
   'projects.openAnalyticsAction': 'Ver analytics do projeto',
+  'projects.openAuditAction': 'Auditoria do projeto',
   'projects.archivedBanner':
     'Este projeto está arquivado e permanece bloqueado para alterações operacionais.',
   'projects.create.title': 'Criar novo projeto',
@@ -1597,6 +1601,8 @@ export const ptBRMessages = {
   'common.edit': 'Editar',
   'common.delete': 'Excluir',
   'common.loading': 'Carregando...',
+  'common.yes': 'Sim',
+  'common.no': 'Não',
 
   'analytics.title': 'Analytics e Dashboards',
   'analytics.pageTitle': 'Analytics e Dashboards | PMS',
@@ -1918,6 +1924,317 @@ export const ptBRMessages = {
     'Você não possui permissão para exportar este relatório (REPORT_EXPORT e ANALYTICS_EXPORT).',
   'reports.export.sanitizationNotice':
     'Proteção ativa: planilhas CSV e XLSX neutralizam gatilhos de fórmula (=, +, -, @, tab) e gravam apenas valores literais sem fórmulas.',
+
+  'notifications.title': 'Central de notificações',
+  'notifications.pageTitle': 'Notificações | PMS',
+  'notifications.subtitle':
+    'Acompanhe alertas operacionais, marcações de leitura e revalidação de acesso aos recursos vinculados.',
+  'notifications.liveRegionLabel': 'Atualizações de notificações',
+  'notifications.emptyOrgTitle': 'Nenhuma organização ativa',
+  'notifications.emptyOrgDescription':
+    'Selecione ou crie uma organização para acompanhar suas notificações.',
+  'notifications.noPermission':
+    'Seu perfil atual não possui permissão para visualizar notificações nesta organização.',
+
+  'notifications.bell.label': 'Notificações',
+  'notifications.bell.unreadCountSr': '{count} não lida(s)',
+  'notifications.bell.ariaLabel': 'Notificações ({count} não lidas)',
+
+  'notifications.popover.title': 'Notificações recentes',
+  'notifications.popover.regionLabel': 'Painel rápido de notificações',
+  'notifications.popover.closeAction': 'Fechar painel de notificações',
+  'notifications.popover.loading': 'Carregando notificações...',
+  'notifications.popover.empty': 'Você não possui notificações recentes no momento.',
+  'notifications.popover.markAllAsReadAction': 'Marcar todas como lidas',
+  'notifications.popover.markAsReadAction': 'Marcar como lida',
+  'notifications.popover.openAction': 'Abrir recurso',
+  'notifications.popover.openAllLink': 'Ver todas as notificações',
+  'notifications.popover.preferencesLink': 'Preferências',
+  'notifications.popover.unreadBadge': 'Não lida',
+  'notifications.popover.readBadge': 'Lida',
+  'notifications.popover.accessRevokedAlert':
+    'Acesso revogado ou recurso indisponível: você não possui mais permissão para visualizar este destino.',
+
+  'notifications.filters.title': 'Filtros de notificações',
+  'notifications.filters.statusLabel': 'Status de leitura',
+  'notifications.filters.allStatusOption': 'Todas',
+  'notifications.filters.unreadOnlyOption': 'Somente não lidas',
+  'notifications.filters.categoryLabel': 'Categoria',
+  'notifications.filters.allCategoriesOption': 'Todas as categorias',
+  'notifications.filters.priorityLabel': 'Prioridade',
+  'notifications.filters.allPrioritiesOption': 'Todas as prioridades',
+  'notifications.filters.clearAction': 'Limpar filtros',
+
+  'notifications.groups.TODAY': 'Hoje',
+  'notifications.groups.YESTERDAY': 'Ontem',
+  'notifications.groups.EARLIER': 'Anteriores',
+
+  'notifications.categories.TASK': 'Tarefas',
+  'notifications.categories.KANBAN': 'Quadro Kanban',
+  'notifications.categories.IMPEDIMENT': 'Impedimentos',
+  'notifications.categories.BOTTLENECK': 'Gargalos',
+  'notifications.categories.FEEDBACK': 'Feedbacks',
+  'notifications.categories.ORGANIZATION': 'Organização e Equipes',
+  'notifications.categories.SYSTEM': 'Sistema',
+
+  'notifications.priorities.LOW': 'Baixa',
+  'notifications.priorities.MEDIUM': 'Média',
+  'notifications.priorities.HIGH': 'Alta',
+  'notifications.priorities.CRITICAL': 'Crítica',
+
+  'notifications.status.unread': 'Não lida',
+  'notifications.status.read': 'Lida',
+
+  'notifications.actions.markAsRead': 'Marcar como lida',
+  'notifications.actions.markAllAsRead': 'Marcar todas como lidas',
+  'notifications.actions.openResource': 'Abrir recurso',
+  'notifications.actions.preferences': 'Preferências de notificação',
+  'notifications.actions.backToList': 'Voltar para notificações',
+  'notifications.actions.refresh': 'Atualizar',
+
+  'notifications.feedback.markedAsRead': 'Notificação marcada como lida.',
+  'notifications.feedback.markedAllAsRead': 'Todas as notificações foram marcadas como lidas.',
+  'notifications.feedback.emptyTitle': 'Nenhuma notificação encontrada',
+  'notifications.feedback.emptyDescription':
+    'Não há notificações correspondentes aos filtros selecionados.',
+  'notifications.feedback.accessRevokedTitle': 'Acesso revogado ou recurso indisponível',
+  'notifications.feedback.accessRevokedDescription':
+    'Sua permissão no recurso de destino foi revogada ou alterada. O conteúdo permanece protegido.',
+  'notifications.feedback.resourceUnavailableDescription':
+    'O recurso referenciado por esta notificação foi excluído ou não está mais disponível.',
+
+  'notifications.pagination.summary': 'Página {page} de {totalPages} ({total} registro(s))',
+  'notifications.pagination.previous': 'Anterior',
+  'notifications.pagination.next': 'Próxima',
+
+  'notifications.preferences.title': 'Preferências de notificações',
+  'notifications.preferences.pageTitle': 'Preferências de Notificações | PMS',
+  'notifications.preferences.subtitle':
+    'Configure canais e categorias notificáveis para a organização ativa.',
+  'notifications.preferences.inAppLabel': 'Notificações internas (in-app)',
+  'notifications.preferences.inAppHint':
+    'Exibe alertas na central de notificações e no sininho do cabeçalho.',
+  'notifications.preferences.simulatedEmailLabel': 'E-mail simulado localmente',
+  'notifications.preferences.simulatedEmailNotice':
+    'Aviso: o envio de e-mail é apenas uma simulação local registrada no navegador, sem envio externo nem servidor SMTP.',
+  'notifications.preferences.categoriesTitle': 'Categorias habilitadas',
+  'notifications.preferences.categoriesDescription':
+    'Selecione quais categorias de eventos operacionais devem gerar notificações para você.',
+  'notifications.preferences.saveAction': 'Salvar preferências',
+  'notifications.preferences.saveSuccess': 'Preferências de notificação atualizadas com sucesso.',
+  'notifications.preferences.noPermission':
+    'Você não possui permissão para gerenciar preferências de notificação.',
+
+  'notifications.events.task_created': 'Nova tarefa criada',
+  'notifications.events.task_assigned': 'Tarefa atribuída a você',
+  'notifications.events.task_participant_added':
+    'Você foi adicionado como participante de uma tarefa',
+  'notifications.events.task_comment_created': 'Novo comentário em tarefa',
+  'notifications.events.task_completed': 'Tarefa concluída',
+  'notifications.events.task_reopened': 'Tarefa reaberta',
+  'notifications.events.task_cancelled': 'Tarefa cancelada',
+  'notifications.events.task_cancellation_requested': 'Solicitação de cancelamento de tarefa',
+  'notifications.events.subtask_assigned': 'Subtarefa atribuída a você',
+  'notifications.events.kanban_card_moved': 'Cartão movido no quadro Kanban',
+  'notifications.events.impediment_created': 'Novo impedimento registrado',
+  'notifications.events.impediment_transitioned': 'Status de impedimento atualizado',
+  'notifications.events.bottleneck_detected': 'Alerta de gargalo detectado',
+  'notifications.events.feedback_created': 'Novo feedback registrado',
+  'notifications.events.feedback_assigned': 'Feedback atribuído a você',
+  'notifications.events.feedback_status_transitioned': 'Status de feedback atualizado',
+  'notifications.events.feedback_resolution_confirmed': 'Resolução de feedback confirmada',
+  'notifications.events.feedback_message_created': 'Nova mensagem em feedback',
+  'notifications.events.feedback_internal_note_created': 'Nova nota interna em feedback restrito',
+  'notifications.events.feedback_contest_opened': 'Contestação de feedback aberta',
+  'notifications.events.feedback_contest_delegated': 'Análise de contestação delegada',
+  'notifications.events.feedback_contest_analysis_submitted': 'Análise de contestação enviada',
+  'notifications.events.feedback_contest_decided': 'Decisão de contestação publicada',
+  'notifications.events.feedback_reopen_requested': 'Reabertura excepcional de feedback solicitada',
+  'notifications.events.feedback_reopen_decided': 'Decisão sobre reabertura de feedback publicada',
+  'notifications.events.invitation_created': 'Novo convite organizacional emitido',
+  'notifications.events.invitation_accepted': 'Convite organizacional aceito',
+  'notifications.events.project_member_added': 'Você foi adicionado a um projeto',
+  'notifications.events.project_member_role_updated': 'Seu papel no projeto foi atualizado',
+  'notifications.events.team_member_added': 'Você foi adicionado a uma equipe',
+  'notifications.events.team_managers_updated': 'Gestão da equipe atualizada',
+
+  'audit.title': 'Trilha de auditoria',
+  'audit.pageTitle': 'Auditoria | PMS',
+  'audit.subtitle':
+    'Consulte registros imutáveis (append-only) de governança, alterações críticas, acessos negados e exportações.',
+  'audit.projectPage.title': 'Auditoria do projeto — {name}',
+  'audit.projectPage.pageTitle': 'Auditoria do projeto — {name} | PMS',
+  'audit.projectPage.subtitle':
+    'Eventos auditáveis vinculados exclusivamente ao escopo do projeto selecionado.',
+  'audit.liveRegionLabel': 'Atualizações da trilha de auditoria',
+  'audit.emptyOrgTitle': 'Nenhuma organização ativa',
+  'audit.emptyOrgDescription':
+    'Selecione ou crie uma organização para consultar a trilha de auditoria.',
+  'audit.demoIsolationNotice':
+    'Ambiente demonstrativo isolado: apenas eventos registrados nesta organização demonstrativa são exibidos.',
+
+  'audit.scope.ORGANIZATION': 'Escopo organizacional completo (ADMIN)',
+  'audit.scope.PROJECTS': 'Escopo restrito a projetos administrados (MANAGER)',
+  'audit.scope.RESTRICTED': 'Acesso restrito',
+  'audit.scope.restrictedTitle': 'Acesso restrito à trilha de auditoria',
+  'audit.scope.restrictedDescription':
+    'Seu papel atual não possui permissão para consultar registros de auditoria organizacional ou de projetos.',
+
+  'audit.filters.title': 'Filtros de auditoria',
+  'audit.filters.categoryLabel': 'Categoria',
+  'audit.filters.allCategoriesOption': 'Todas as categorias',
+  'audit.filters.resultLabel': 'Resultado',
+  'audit.filters.allResultsOption': 'Todos os resultados',
+  'audit.filters.projectLabel': 'Projeto',
+  'audit.filters.allProjectsOption': 'Todos os projetos autorizados',
+  'audit.filters.actorLabel': 'Ator',
+  'audit.filters.allActorsOption': 'Todos os atores',
+  'audit.filters.systemActorOption': 'Sistema',
+  'audit.filters.resourceTypeLabel': 'Tipo de recurso',
+  'audit.filters.resourceTypePlaceholder': 'Ex.: Project, Task, Feedback',
+  'audit.filters.eventTypeLabel': 'Tipo de evento',
+  'audit.filters.eventTypePlaceholder': 'Ex.: project.created',
+  'audit.filters.searchTextLabel': 'Busca textual',
+  'audit.filters.searchTextPlaceholder':
+    'Buscar por evento, recurso, justificativa ou correlação...',
+  'audit.filters.startDateLabel': 'Data inicial',
+  'audit.filters.endDateLabel': 'Data final',
+  'audit.filters.applyAction': 'Aplicar filtros',
+  'audit.filters.clearAction': 'Limpar filtros',
+  'audit.filters.invalidDateRange': 'A data inicial deve ser anterior ou igual à data final.',
+
+  'audit.categories.AUTH': 'Autenticação',
+  'audit.categories.ORGANIZATION': 'Organização',
+  'audit.categories.PERMISSIONS': 'Permissões',
+  'audit.categories.PROJECT': 'Projetos',
+  'audit.categories.KANBAN': 'Kanban',
+  'audit.categories.TASK': 'Tarefas',
+  'audit.categories.FEEDBACK': 'Feedbacks',
+  'audit.categories.BACKUP': 'Backups',
+  'audit.categories.EXPORT': 'Exportações',
+  'audit.categories.DEMO_MAINTENANCE': 'Manutenção Demo',
+  'audit.categories.SYSTEM': 'Sistema',
+
+  'audit.results.SUCCESS': 'Sucesso',
+  'audit.results.DENIED': 'Negado',
+  'audit.results.FAILURE': 'Falha',
+
+  'audit.table.title': 'Eventos registrados',
+  'audit.table.emptyTitle': 'Nenhum evento encontrado',
+  'audit.table.emptyDescription':
+    'Nenhum registro de auditoria corresponde aos filtros e escopo autorizados.',
+  'audit.table.columns.occurredAt': 'Data/hora',
+  'audit.table.columns.actor': 'Ator',
+  'audit.table.columns.category': 'Categoria',
+  'audit.table.columns.eventType': 'Evento',
+  'audit.table.columns.resource': 'Recurso',
+  'audit.table.columns.project': 'Projeto',
+  'audit.table.columns.result': 'Resultado',
+  'audit.table.columns.actions': 'Detalhes',
+  'audit.table.inspectAction': 'Inspecionar',
+
+  'audit.pagination.summary': 'Página {page} de {totalPages} ({total} evento(s))',
+  'audit.pagination.previous': 'Anterior',
+  'audit.pagination.next': 'Próxima',
+
+  'audit.detail.title': 'Detalhe do evento de auditoria',
+  'audit.detail.description':
+    'Visualização sanitizada de estado anterior, posterior, justificativa e identificador de correlação.',
+  'audit.detail.closeAction': 'Fechar detalhe de auditoria',
+  'audit.detail.organizationLabel': 'Organização',
+  'audit.detail.occurredAtLabel': 'Ocorrido em',
+  'audit.detail.actorLabel': 'Ator',
+  'audit.detail.projectLabel': 'Projeto',
+  'audit.detail.categoryLabel': 'Categoria',
+  'audit.detail.resultLabel': 'Resultado',
+  'audit.detail.eventTypeLabel': 'Tipo de evento',
+  'audit.detail.resourceLabel': 'Recurso',
+  'audit.detail.correlationIdLabel': 'ID de correlação',
+  'audit.detail.justificationLabel': 'Justificativa',
+  'audit.detail.noJustification': 'Nenhuma justificativa registrada.',
+  'audit.detail.beforeLabel': 'Estado anterior (before)',
+  'audit.detail.afterLabel': 'Estado posterior (after)',
+  'audit.detail.emptySnapshot': 'Não registrado para este evento.',
+  'audit.detail.redactedNotice':
+    'Segurança ativa: credenciais, tokens e conteúdos de notas internas são automaticamente redigidos.',
+
+  'audit.export.title': 'Exportação segura da auditoria',
+  'audit.export.description':
+    'Exporte eventos autorizados em CSV, PDF ou JSON com sanitização de planilhas e registro automático em trilha de auditoria.',
+  'audit.export.format.CSV': 'Exportar CSV',
+  'audit.export.format.PDF': 'Exportar PDF',
+  'audit.export.format.JSON': 'Exportar JSON',
+  'audit.export.exporting': 'Gerando arquivo {format}...',
+  'audit.export.success':
+    'Arquivo "{fileName}" ({format}, {count} evento(s)) exportado com sucesso.',
+  'audit.export.noPermission':
+    'Seu papel atual não possui permissão para exportar eventos de auditoria neste escopo.',
+  'audit.export.sanitizationNotice':
+    'Planilhas CSV neutralizam injeção de fórmulas (=, +, -, @, tab) e campos sensíveis permanecem redigidos.',
+
+  'search.title': 'Busca global',
+  'search.pageTitle': 'Busca global | PMS',
+  'search.subtitle':
+    'Pesquise em projetos, equipes, tarefas, subtarefas, impedimentos, feedbacks públicos, etiquetas e usuários autorizados.',
+  'search.liveRegionLabel': 'Resultados da busca global',
+  'search.emptyOrgTitle': 'Nenhuma organização ativa',
+  'search.emptyOrgDescription': 'Selecione ou crie uma organização para executar a busca global.',
+  'search.noPermission':
+    'Seu perfil atual não possui permissão para executar busca global nesta organização.',
+
+  'search.trigger.label': 'Buscar',
+  'search.trigger.ariaLabel': 'Busca global (Ctrl+K)',
+  'search.trigger.shortcutHint': 'Ctrl+K',
+
+  'search.modal.title': 'Busca global rápida',
+  'search.modal.description':
+    'Pesquisa transversal autorizada na organização ativa (atalho Ctrl+K / Cmd+K).',
+  'search.modal.closeAction': 'Fechar busca global',
+  'search.modal.shortcutNotice':
+    'Atalho global Ctrl+K (ou Cmd+K no macOS) ativo. Notas internas e itens excluídos logicamente permanecem fora do índice de busca.',
+  'search.modal.readyNotice':
+    'Os resultados respeitam autorização item a item antes de contagem ou exibição.',
+
+  'search.input.label': 'Termo de pesquisa',
+  'search.input.placeholder': 'Digite pelo menos 2 caracteres para buscar...',
+  'search.input.shortcutHelp': 'Pressione Ctrl+K ou Cmd+K em qualquer tela para abrir a busca.',
+  'search.input.submitAction': 'Pesquisar',
+  'search.input.clearAction': 'Limpar busca',
+
+  'search.filters.entityTypesLabel': 'Tipos de entidade',
+  'search.filters.allTypesOption': 'Todos os tipos',
+  'search.filters.projectLabel': 'Filtrar por projeto',
+  'search.filters.allProjectsOption': 'Todos os projetos autorizados',
+  'search.filters.includeArchivedLabel': 'Incluir itens arquivados',
+
+  'search.entityTypes.PROJECT': 'Projetos',
+  'search.entityTypes.TEAM': 'Equipes',
+  'search.entityTypes.TASK': 'Tarefas',
+  'search.entityTypes.SUBTASK': 'Subtarefas',
+  'search.entityTypes.IMPEDIMENT': 'Impedimentos',
+  'search.entityTypes.FEEDBACK': 'Feedbacks',
+  'search.entityTypes.TAG': 'Etiquetas',
+  'search.entityTypes.USER': 'Usuários',
+  'search.entityTypes.TASK_COMMENT': 'Comentários de tarefa',
+  'search.entityTypes.FEEDBACK_MESSAGE': 'Mensagens de feedback',
+
+  'search.states.idleTitle': 'Digite para pesquisar',
+  'search.states.idleDescription':
+    'Informe pelo menos 2 caracteres para consultar entidades autorizadas na organização ativa.',
+  'search.states.tooShortNotice': 'Informe pelo menos {min} caracteres para executar a busca.',
+  'search.states.emptyTitle': 'Nenhum resultado autorizado encontrado',
+  'search.states.emptyDescription':
+    'Tente outro termo ou ajuste os filtros de tipo de entidade e projeto.',
+  'search.states.resultsCount': '{count} resultado(s) autorizado(s) encontrado(s)',
+  'search.states.groupCount': '{count} item(ns)',
+  'search.states.archivedBadge': 'Arquivado',
+
+  'search.actions.openResult': 'Abrir item',
+  'search.feedback.destinationDenied':
+    'Acesso revogado ou fora do seu escopo atual ao tentar abrir este resultado.',
+  'search.feedback.destinationNotFound': 'Este item foi excluído ou não está mais disponível.',
+  'search.feedback.internalNotesExcludedNotice':
+    'Notas internas de feedback e anexos internos são estritamente excluídos da busca global.',
 
   'validation.required': 'Este campo é obrigatório.',
   'validation.emailInvalid': 'Informe um endereço de e-mail válido.',
