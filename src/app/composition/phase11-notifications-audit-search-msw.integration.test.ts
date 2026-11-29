@@ -901,4 +901,177 @@ describe('Phase 11 — Notifications, Audit, Search, PostCommit EventBus, MSW §
       overview.bottlenecks.alerts.some((alert) => alert.targetEntityId === PRIVATE_TASK_ID),
     ).toBe(false);
   });
+
+  it('enforces §14 HTTP 401/403/404/422 contracts, PATCH preferences, query filters, and PDF xref/content-disposition headers across Notifications, Audit & Search', async () => {
+    // 1. 401 Unauthorized when X-Actor-User-Id header is omitted
+    const unauthEndpoints: Array<{ url: string; method: string; body?: string }> = [
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications`,
+        method: 'GET',
+      },
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications/preferences`,
+        method: 'GET',
+      },
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events`,
+        method: 'GET',
+      },
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events/export`,
+        method: 'POST',
+        body: JSON.stringify({ format: AUDIT_EXPORT_FORMATS.JSON }),
+      },
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/search?term=Kanban`,
+        method: 'GET',
+      },
+      {
+        url: `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/search/resolve`,
+        method: 'POST',
+        body: JSON.stringify({
+          entityType: SEARCH_ENTITY_TYPES.TASK,
+          entityId: DEMO_TASK_IDS.KANBAN_FLOW_TASK,
+        }),
+      },
+    ];
+
+    for (const endpoint of unauthEndpoints) {
+      const res = await fetch(endpoint.url, {
+        method: endpoint.method,
+        headers: { 'content-type': 'application/json' },
+        ...(endpoint.body !== undefined ? { body: endpoint.body } : {}),
+      });
+      expect(res.status).toBe(401);
+    }
+
+    // 2. PATCH notifications/preferences + category/priority filter query params
+    const patchPrefRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications/preferences`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(DEMO_MEMBER_USER_ID),
+        body: JSON.stringify({
+          inAppEnabled: true,
+          simulatedEmailEnabled: false,
+          enabledCategories: [NOTIFICATION_CATEGORIES.TASK, NOTIFICATION_CATEGORIES.IMPEDIMENT],
+        }),
+      },
+    );
+    expect(patchPrefRes.status).toBe(200);
+    const patchPrefBody = (await patchPrefRes.json()) as ApiSuccessEnvelope<NotificationPreference>;
+    expect(patchPrefBody.data.enabledCategories).toEqual([
+      NOTIFICATION_CATEGORIES.TASK,
+      NOTIFICATION_CATEGORIES.IMPEDIMENT,
+    ]);
+
+    await container.services.tasks.assignTask(
+      DEMO_ADMIN_USER_ID,
+      DEMO_ORG_ID,
+      DEMO_TASK_IDS.KANBAN_FLOW_TASK,
+      { assigneeId: DEMO_MEMBER_USER_ID },
+    );
+
+    const filteredNotifRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications?category=TASK&priority=HIGH&unreadOnly=true`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(filteredNotifRes.status).toBe(200);
+    const filteredNotifs = (await filteredNotifRes.json()) as ApiSuccessEnvelope<
+      PaginatedResult<Notification>
+    >;
+    expect(filteredNotifs.data.total).toBe(1);
+
+    // 3. 422 Validation errors across Notifications, Audit, and Search
+    const invalidNotifQuery = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications?unreadOnly=maybe`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(invalidNotifQuery.status).toBe(422);
+
+    const invalidNotifPage = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/notifications?page=0`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(invalidNotifPage.status).toBe(422);
+
+    const invalidAuditDateRange = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events?start=2026-04-20T00:00:00.000Z`,
+      { headers: authHeaders(DEMO_ADMIN_USER_ID) },
+    );
+    expect(invalidAuditDateRange.status).toBe(422);
+
+    const invalidAuditExportFormat = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events/export`,
+      {
+        method: 'POST',
+        headers: authHeaders(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ format: 'XML' }),
+      },
+    );
+    expect(invalidAuditExportFormat.status).toBe(422);
+
+    const invalidSearchShort = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/search?term=a`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(invalidSearchShort.status).toBe(422);
+
+    const invalidSearchResolve = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/search/resolve`,
+      {
+        method: 'POST',
+        headers: authHeaders(DEMO_MEMBER_USER_ID),
+        body: JSON.stringify({ entityType: 'INTERNAL_NOTE', entityId: 'abc' }),
+      },
+    );
+    expect(invalidSearchResolve.status).toBe(422);
+
+    // 4. 404 Not Found on nonexistent auditEventId & 403 on MEMBER scoped audit query
+    const missingAuditId = asAuditEventId(crypto.randomUUID());
+    const missingAuditRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events/${missingAuditId}`,
+      { headers: authHeaders(DEMO_ADMIN_USER_ID) },
+    );
+    expect(missingAuditRes.status).toBe(404);
+
+    const memberProjectAuditRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events?projectId=${DEMO_PROJECT_ID}`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(memberProjectAuditRes.status).toBe(403);
+
+    // 5. Binary PDF export headers & xref trailer + search ?q= alias and entityTypes filter
+    const pdfExportRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/audit-events/export`,
+      {
+        method: 'POST',
+        headers: authHeaders(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ format: AUDIT_EXPORT_FORMATS.PDF }),
+      },
+    );
+    expect(pdfExportRes.status).toBe(200);
+    expect(pdfExportRes.headers.get('content-type')).toBe('application/pdf');
+    expect(pdfExportRes.headers.get('content-disposition')).toMatch(
+      /^attachment; filename="audit-trail-\d{4}-\d{2}-\d{2}\.pdf"$/,
+    );
+    const pdfPayloadText = new TextDecoder('latin1').decode(await pdfExportRes.arrayBuffer());
+    expect(pdfPayloadText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfPayloadText).toContain('xref\n');
+    expect(pdfPayloadText.trimEnd().endsWith('%%EOF')).toBe(true);
+
+    const searchAliasRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/search?q=Kanban&entityTypes=TASK,PROJECT&includeArchived=false&limitPerType=5`,
+      { headers: authHeaders(DEMO_MEMBER_USER_ID) },
+    );
+    expect(searchAliasRes.status).toBe(200);
+    const searchAliasBody = (await searchAliasRes.json()) as ApiSuccessEnvelope<GlobalSearchResult>;
+    expect(searchAliasBody.data.totalCount).toBeGreaterThanOrEqual(1);
+    expect(
+      searchAliasBody.data.groups.every(
+        (g) =>
+          g.entityType === SEARCH_ENTITY_TYPES.TASK || g.entityType === SEARCH_ENTITY_TYPES.PROJECT,
+      ),
+    ).toBe(true);
+  });
 });
