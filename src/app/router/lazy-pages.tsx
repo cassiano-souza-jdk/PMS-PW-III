@@ -24,6 +24,10 @@ const FeedbackDetailPage = lazy(() => import('./pages/feedback-detail-page'));
 const FeedbackGovernancePage = lazy(() => import('./pages/feedback-governance-page'));
 const AnalyticsPage = lazy(() => import('./pages/analytics-page'));
 const ReportsPage = lazy(() => import('./pages/reports-page'));
+const NotificationsPage = lazy(() => import('./pages/notifications-page'));
+const NotificationPreferencesPage = lazy(() => import('./pages/notification-preferences-page'));
+const AuditPage = lazy(() => import('./pages/audit-page'));
+const SearchPage = lazy(() => import('./pages/search-page'));
 const PermissionsPage = lazy(() => import('./pages/permissions-page'));
 
 export function LazyFoundationHomePage() {
@@ -206,6 +210,38 @@ export function LazyReportsPage() {
   return (
     <RouteSuspense>
       <ReportsPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyNotificationsPage() {
+  return (
+    <RouteSuspense>
+      <NotificationsPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyNotificationPreferencesPage() {
+  return (
+    <RouteSuspense>
+      <NotificationPreferencesPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyAuditPage() {
+  return (
+    <RouteSuspense>
+      <AuditPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazySearchPage() {
+  return (
+    <RouteSuspense>
+      <SearchPage />
     </RouteSuspense>
   );
 }

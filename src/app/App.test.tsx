@@ -7,6 +7,7 @@ import { axe } from 'vitest-axe';
 import {
   DEMO_ADMIN_USER_ID,
   DEMO_ORG_ID,
+  DEMO_PROJECT_ID,
   DEMO_TASK_IDS,
   createAppContainer,
   type AppCompositionContainer,
@@ -431,6 +432,150 @@ describe('App foundation shell, routing, theme and accessibility', () => {
           screen.queryByRole('dialog', { name: ptBRMessages['search.modal.title'] }),
         ).not.toBeInTheDocument();
       });
+    },
+  );
+
+  it(
+    'monta as rotas lazy /notifications, /notifications/preferences, /audit, /projects/:projectId/audit e /search + GlobalSearchModal com 0 violações vitest-axe',
+    { timeout: 30_000 },
+    async () => {
+      const user = userEvent.setup();
+      const appContainer = await createIsolatedContainer();
+      await appContainer.seedDemoOrganization();
+      await appContainer.services.auth.enterDemoProfile({ role: 'ADMIN' });
+
+      await appContainer.repositories.notifications.notifications.save({
+        id: asNotificationId('11111111-1111-4111-8111-111111111201'),
+        organizationId: DEMO_ORG_ID,
+        recipientUserId: DEMO_ADMIN_USER_ID,
+        eventId: asEventId('22222222-2222-4222-8222-222222222209'),
+        deduplicationKey: buildNotificationDeduplicationKey(
+          asEventId('22222222-2222-4222-8222-222222222209'),
+          DEMO_ADMIN_USER_ID,
+        ),
+        category: NOTIFICATION_CATEGORIES.TASK,
+        priority: PRIORITIES.HIGH,
+        titleKey: 'notifications.events.task_assigned',
+        summaryMetadata: { taskId: DEMO_TASK_IDS.FOUNDATION_TASK },
+        resourceType: 'Task',
+        resourceId: DEMO_TASK_IDS.FOUNDATION_TASK,
+        createdAt: new Date().toISOString() as ReturnType<typeof asIsoDateTime>,
+      });
+
+      const router = createMemoryRouter(appRoutes, {
+        initialEntries: ['/notifications'],
+      });
+      const { container } = render(<App container={appContainer} router={router} />);
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['notifications.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(ptBRMessages['notifications.events.task_assigned']),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      await user.click(
+        screen.getByRole('link', { name: ptBRMessages['notifications.actions.preferences'] }),
+      );
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['notifications.preferences.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(ptBRMessages['notifications.preferences.simulatedEmailNotice']),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      await act(async () => {
+        await router.navigate('/audit');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['audit.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: ptBRMessages['audit.export.format.CSV'] }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      await act(async () => {
+        await router.navigate(`/projects/${DEMO_PROJECT_ID}/audit`);
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: /Auditoria do projeto/,
+        }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      // Testa Ctrl+K com consulta real e navegação para /search?q=...
+      await user.keyboard('{Control>}k{/Control}');
+      const searchDialog = await screen.findByRole('dialog', {
+        name: ptBRMessages['search.modal.title'],
+      });
+      const searchInput = within(searchDialog).getByLabelText(ptBRMessages['search.input.label']);
+      expect(searchInput).toHaveFocus();
+      await user.type(searchInput, 'Produto');
+      await waitFor(() => {
+        expect(
+          within(searchDialog).getAllByText(/1 resultado\(s\) autorizado\(s\)/i).length,
+        ).toBeGreaterThan(0);
+      });
+      expect(await axe(container)).toHaveNoViolations();
+
+      const fullLink = within(searchDialog).getByRole('link', {
+        name: ptBRMessages['search.modal.viewFullResultsLink'],
+      });
+      await user.click(fullLink);
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['search.title'],
+        }),
+      ).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getAllByText(/1 resultado\(s\) autorizado\(s\)/i).length).toBeGreaterThan(0);
+      });
+      expect(await axe(container)).toHaveNoViolations();
+    },
+  );
+
+  it(
+    'exibe estado explícito de acesso restrito em /audit para MEMBER com 0 violações vitest-axe',
+    { timeout: 25_000 },
+    async () => {
+      const appContainer = await createIsolatedContainer();
+      await appContainer.seedDemoOrganization();
+      await appContainer.services.auth.enterDemoProfile({ role: 'MEMBER' });
+
+      const router = createMemoryRouter(appRoutes, {
+        initialEntries: ['/audit'],
+      });
+      const { container } = render(<App container={appContainer} router={router} />);
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['audit.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', {
+          level: 2,
+          name: ptBRMessages['audit.scope.restrictedTitle'],
+        }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
     },
   );
 });

@@ -3,6 +3,7 @@ import { AppShell } from '@/app/layout/app-shell';
 import {
   LazyAcceptInvitationPage,
   LazyAnalyticsPage,
+  LazyAuditPage,
   LazyBottlenecksPage,
   LazyDemoPage,
   LazyFeedbackDetailPage,
@@ -13,6 +14,8 @@ import {
   LazyInvitationsPage,
   LazyLoginPage,
   LazyNotFoundPage,
+  LazyNotificationPreferencesPage,
+  LazyNotificationsPage,
   LazyOrganizationSettingsPage,
   LazyOrganizationsPage,
   LazyPermissionsPage,
@@ -23,6 +26,7 @@ import {
   LazyRecoverPasswordPage,
   LazyRegisterPage,
   LazyReportsPage,
+  LazySearchPage,
   LazyTaskDetailPage,
   LazyTeamsPage,
 } from './lazy-pages';
@@ -115,6 +119,26 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'reports',
             element: <LazyReportsPage />,
+          },
+          {
+            path: 'notifications',
+            element: <LazyNotificationsPage />,
+          },
+          {
+            path: 'notifications/preferences',
+            element: <LazyNotificationPreferencesPage />,
+          },
+          {
+            path: 'audit',
+            element: <LazyAuditPage />,
+          },
+          {
+            path: 'projects/:projectId/audit',
+            element: <LazyAuditPage />,
+          },
+          {
+            path: 'search',
+            element: <LazySearchPage />,
           },
           {
             path: 'invitations',
