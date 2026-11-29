@@ -1,16 +1,37 @@
 export {
+  NOTIFIABLE_DOMAIN_EVENT_CATALOG,
   NOTIFICATION_CATEGORIES,
+  NOTIFICATION_CATEGORY_LIST,
+  NOTIFICATION_OPEN_DENIED_REASONS,
+  NOTIFICATION_PRIORITY_LIST,
+  NOTIFICATION_TEMPORAL_GROUPS,
   asNotificationPreferenceId,
   buildNotificationDeduplicationKey,
+  toNotificationOpenOutcome,
+  type ListNotificationsInput,
   type Notification,
+  type NotificationCatalogDescriptor,
   type NotificationCategory,
+  type NotificationFilterState,
+  type NotificationListOptions,
+  type NotificationOpenAllowedOutcome,
+  type NotificationOpenDeniedOutcome,
+  type NotificationOpenOutcome,
+  type NotificationPaginatedResult,
+  type NotificationPanelFeedback,
   type NotificationPreference,
   type NotificationPreferenceId,
-} from './domain/notification';
+  type NotificationPreferenceView,
+  type NotificationPreferencesFormState,
+  type NotificationPriority,
+  type NotificationTemporalGroup,
+  type NotificationUnreadCountView,
+  type OpenNotificationResult,
+  type ProcessDomainEventResult,
+  type UpdateNotificationPreferencesInput,
+} from './application/contracts';
 export type {
-  NotificationListOptions,
   NotificationPreferenceRepositoryPort,
-  NotificationPriority,
   NotificationRepositoryPort,
 } from './application/ports/notification-repository.port';
 export type {
@@ -21,13 +42,6 @@ export type {
   NotificationTargetResourceSnapshot,
 } from './application/ports/notification-context.port';
 export {
-  NOTIFIABLE_DOMAIN_EVENT_CATALOG,
   NotificationService,
-  type ListNotificationsInput,
-  type NotificationCatalogDescriptor,
-  type NotificationPreferenceView,
   type NotificationServiceDependencies,
-  type OpenNotificationResult,
-  type ProcessDomainEventResult,
-  type UpdateNotificationPreferencesInput,
 } from './application/services/notification-service';

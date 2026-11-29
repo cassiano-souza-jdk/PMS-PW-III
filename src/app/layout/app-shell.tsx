@@ -1,28 +1,40 @@
 import {
   IconAlertTriangle,
+  IconArrowUpRight,
+  IconBell,
   IconBuilding,
+  IconCheck,
   IconDeviceDesktop,
   IconLayoutKanban,
   IconLogout,
   IconMoon,
+  IconSearch,
+  IconSettings,
   IconSun,
   IconUserCircle,
+  IconX,
 } from '@tabler/icons-react';
-import type { ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useIntl } from 'react-intl';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useComposition } from '@/app/composition';
 import {
   useAuth,
+  useNotifications,
   useOrganization,
   usePermission,
   useTheme,
   type ThemePreference,
 } from '@/app/providers';
 import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  toNotificationOpenOutcome,
+  type NotificationCategory,
+  type NotificationPriority,
+} from '@/modules/notifications';
 import type { MessageId } from '@/shared/i18n';
-import { asProjectId, asTeamId, type OrganizationRole } from '@/shared/kernel';
-import { Badge, Button, cn } from '@/shared/ui';
+import { asProjectId, asTeamId, type NotificationId, type OrganizationRole } from '@/shared/kernel';
+import { Alert, AlertDescription, Badge, Button, ModalDialog, cn } from '@/shared/ui';
 
 interface ThemeOption {
   readonly value: ThemePreference;
@@ -42,6 +54,23 @@ const ROLE_LABEL_ID_BY_CODE: Record<OrganizationRole, MessageId> = {
   MEMBER: 'roles.MEMBER',
 };
 
+const NOTIFICATION_CATEGORY_LABEL_ID: Record<NotificationCategory, MessageId> = {
+  TASK: 'notifications.categories.TASK',
+  KANBAN: 'notifications.categories.KANBAN',
+  IMPEDIMENT: 'notifications.categories.IMPEDIMENT',
+  BOTTLENECK: 'notifications.categories.BOTTLENECK',
+  FEEDBACK: 'notifications.categories.FEEDBACK',
+  ORGANIZATION: 'notifications.categories.ORGANIZATION',
+  SYSTEM: 'notifications.categories.SYSTEM',
+};
+
+const NOTIFICATION_PRIORITY_LABEL_ID: Record<NotificationPriority, MessageId> = {
+  LOW: 'notifications.priorities.LOW',
+  MEDIUM: 'notifications.priorities.MEDIUM',
+  HIGH: 'notifications.priorities.HIGH',
+  CRITICAL: 'notifications.priorities.CRITICAL',
+};
+
 function navLinkClassName({ isActive }: { readonly isActive: boolean }): string {
   return cn(
     'inline-flex min-h-[44px] items-center rounded-md px-3 py-2 text-sm font-medium transition-colors',
@@ -53,6 +82,7 @@ function navLinkClassName({ isActive }: { readonly isActive: boolean }): string 
 
 export function AppShell() {
   const intl = useIntl();
+  const navigate = useNavigate();
   const { env } = useComposition();
   const { theme, setTheme } = useTheme();
   const { isAuthenticated, user, logout } = useAuth();
@@ -65,6 +95,28 @@ export function AppShell() {
     selectOrganization,
   } = useOrganization();
   const { activeGrants, can, scopeSummary } = usePermission();
+  const {
+    unreadCount,
+    recentNotifications,
+    isLoading: isLoadingNotifications,
+    markAsRead,
+    markAllAsRead,
+    openNotification,
+  } = useNotifications();
+
+  const [notificationsOpenForKey, setNotificationsOpenForKey] = useState<string | null>(null);
+  const [searchOpenForKey, setSearchOpenForKey] = useState<string | null>(null);
+  const [popoverAccessDenied, setPopoverAccessDenied] = useState<boolean>(false);
+  const [busyNotificationId, setBusyNotificationId] = useState<NotificationId | null>(null);
+
+  const bellButtonRef = useRef<HTMLButtonElement | null>(null);
+  const popoverWrapperRef = useRef<HTMLDivElement | null>(null);
+  const popoverCloseButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const sessionContextKey =
+    isAuthenticated && user !== null && activeOrganization !== null
+      ? `${user.id}:${activeOrganization.id}`
+      : null;
 
   const canViewOrganizationSettings = isAuthenticated && can(PERMISSION_CODES.ORGANIZATION_VIEW);
   const canViewFocus =
@@ -183,6 +235,191 @@ export function AppShell() {
           kind: 'REPORT',
         });
       }));
+  const canViewNotifications =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    can(PERMISSION_CODES.NOTIFICATION_VIEW, {
+      kind: 'NOTIFICATION',
+      ownerUserId: user.id,
+    });
+  const canExecuteSearch =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    can(PERMISSION_CODES.SEARCH_EXECUTE, {
+      kind: 'SEARCH',
+    });
+  const canViewAudit =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    (can(PERMISSION_CODES.AUDIT_ORGANIZATION_VIEW, {
+      kind: 'AUDIT',
+    }) ||
+      scopeSummary.managedProjectIds.some((projectId) =>
+        can(PERMISSION_CODES.AUDIT_PROJECT_VIEW, {
+          kind: 'AUDIT',
+          projectId,
+        }),
+      ) ||
+      activeGrants.some((grant) => {
+        if (grant.permission === PERMISSION_CODES.AUDIT_ORGANIZATION_VIEW) {
+          return can(PERMISSION_CODES.AUDIT_ORGANIZATION_VIEW, {
+            kind: 'AUDIT',
+          });
+        }
+        if (grant.permission === PERMISSION_CODES.AUDIT_PROJECT_VIEW) {
+          if (grant.scopeType === 'PROJECT' && grant.scopeId !== undefined) {
+            return can(PERMISSION_CODES.AUDIT_PROJECT_VIEW, {
+              kind: 'AUDIT',
+              projectId: asProjectId(grant.scopeId),
+            });
+          }
+          return can(PERMISSION_CODES.AUDIT_PROJECT_VIEW, {
+            kind: 'AUDIT',
+          });
+        }
+        return false;
+      }));
+
+  const isNotificationsOpen =
+    canViewNotifications &&
+    sessionContextKey !== null &&
+    notificationsOpenForKey === sessionContextKey;
+  const isSearchModalOpen =
+    canExecuteSearch && sessionContextKey !== null && searchOpenForKey === sessionContextKey;
+
+  const closeNotificationsPopover = useCallback((restoreFocus: boolean) => {
+    setNotificationsOpenForKey(null);
+    setPopoverAccessDenied(false);
+    if (restoreFocus && bellButtonRef.current !== null && bellButtonRef.current.isConnected) {
+      bellButtonRef.current.focus();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!canExecuteSearch || sessionContextKey === null) {
+      return;
+    }
+
+    const activeKey = sessionContextKey;
+    const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey ||
+        (!event.ctrlKey && !event.metaKey) ||
+        event.key.toLowerCase() !== 'k'
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      setNotificationsOpenForKey(null);
+      setPopoverAccessDenied(false);
+      setSearchOpenForKey(activeKey);
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown);
+    };
+  }, [canExecuteSearch, sessionContextKey]);
+
+  useEffect(() => {
+    if (!isNotificationsOpen) {
+      return;
+    }
+
+    popoverCloseButtonRef.current?.focus();
+
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeNotificationsPopover(true);
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        popoverWrapperRef.current !== null &&
+        target instanceof Node &&
+        !popoverWrapperRef.current.contains(target)
+      ) {
+        closeNotificationsPopover(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [closeNotificationsPopover, isNotificationsOpen]);
+
+  const handleToggleNotifications = () => {
+    if (!canViewNotifications || sessionContextKey === null) {
+      return;
+    }
+    if (isNotificationsOpen) {
+      closeNotificationsPopover(true);
+      return;
+    }
+    setSearchOpenForKey(null);
+    setPopoverAccessDenied(false);
+    setNotificationsOpenForKey(sessionContextKey);
+  };
+
+  const handleOpenSearchModal = () => {
+    if (!canExecuteSearch || sessionContextKey === null) {
+      return;
+    }
+    setNotificationsOpenForKey(null);
+    setPopoverAccessDenied(false);
+    setSearchOpenForKey(sessionContextKey);
+  };
+
+  const handleOpenPopoverNotification = async (notificationId: NotificationId) => {
+    setBusyNotificationId(notificationId);
+    setPopoverAccessDenied(false);
+    try {
+      const result = await openNotification(notificationId);
+      if (result === null) {
+        return;
+      }
+      const outcome = toNotificationOpenOutcome(result);
+      if (outcome.allowed) {
+        closeNotificationsPopover(false);
+        void navigate(outcome.targetRoute);
+      } else {
+        setPopoverAccessDenied(true);
+      }
+    } finally {
+      setBusyNotificationId(null);
+    }
+  };
+
+  const handleMarkPopoverNotificationAsRead = async (notificationId: NotificationId) => {
+    setBusyNotificationId(notificationId);
+    try {
+      await markAsRead(notificationId);
+    } finally {
+      setBusyNotificationId(null);
+    }
+  };
+
+  const resolveNotificationTitle = (titleKey: string): string => {
+    if (Object.prototype.hasOwnProperty.call(intl.messages, titleKey)) {
+      return intl.formatMessage({ id: titleKey as MessageId });
+    }
+    return titleKey;
+  };
 
   const handleOrganizationChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const selected = organizations.find((org) => org.id === event.target.value);
@@ -328,6 +565,13 @@ export function AppShell() {
                         </NavLink>
                       </li>
                     ) : null}
+                    {canViewAudit ? (
+                      <li>
+                        <NavLink to="/audit" className={navLinkClassName}>
+                          {intl.formatMessage({ id: 'nav.audit' })}
+                        </NavLink>
+                      </li>
+                    ) : null}
                     <li>
                       <NavLink to="/invitations" className={navLinkClassName}>
                         {intl.formatMessage({ id: 'nav.invitations' })}
@@ -433,6 +677,249 @@ export function AppShell() {
                   </span>
                 </div>
 
+                {canExecuteSearch ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={intl.formatMessage({ id: 'search.trigger.ariaLabel' })}
+                    aria-keyshortcuts="Control+k Meta+k"
+                    onClick={handleOpenSearchModal}
+                    className="min-h-[44px] gap-2"
+                  >
+                    <IconSearch className="h-4 w-4" aria-hidden="true" />
+                    <span>{intl.formatMessage({ id: 'search.trigger.label' })}</span>
+                    <kbd className="hidden rounded border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-block">
+                      {intl.formatMessage({ id: 'search.trigger.shortcutHint' })}
+                    </kbd>
+                  </Button>
+                ) : null}
+
+                {canViewNotifications ? (
+                  <div ref={popoverWrapperRef} className="relative">
+                    <Button
+                      ref={bellButtonRef}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={isNotificationsOpen}
+                      aria-controls={isNotificationsOpen ? 'notifications-popover' : undefined}
+                      aria-haspopup="dialog"
+                      onClick={handleToggleNotifications}
+                      className="min-h-[44px] min-w-[44px] gap-1.5"
+                    >
+                      <IconBell className="h-4 w-4" aria-hidden="true" />
+                      <span className="sr-only">
+                        {intl.formatMessage({ id: 'notifications.bell.label' })}
+                      </span>
+                      <span
+                        aria-live="polite"
+                        className={
+                          unreadCount > 0
+                            ? 'inline-flex min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold leading-none text-primary-foreground'
+                            : 'sr-only'
+                        }
+                      >
+                        {unreadCount > 0 ? (
+                          <>
+                            <span aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                            <span className="sr-only">
+                              {intl.formatMessage(
+                                { id: 'notifications.bell.unreadCountSr' },
+                                { count: unreadCount },
+                              )}
+                            </span>
+                          </>
+                        ) : (
+                          intl.formatMessage(
+                            { id: 'notifications.bell.unreadCountSr' },
+                            { count: 0 },
+                          )
+                        )}
+                      </span>
+                    </Button>
+
+                    {isNotificationsOpen ? (
+                      <div
+                        id="notifications-popover"
+                        role="dialog"
+                        aria-modal="false"
+                        aria-labelledby="notifications-popover-title"
+                        className="absolute right-0 top-full z-50 mt-2 w-80 rounded-lg border bg-card p-4 text-card-foreground shadow-xl sm:w-96"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b pb-2.5">
+                          <h2
+                            id="notifications-popover-title"
+                            className="text-sm font-semibold text-foreground"
+                          >
+                            {intl.formatMessage({ id: 'notifications.popover.title' })}
+                          </h2>
+                          <Button
+                            ref={popoverCloseButtonRef}
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={intl.formatMessage({
+                              id: 'notifications.popover.closeAction',
+                            })}
+                            onClick={() => closeNotificationsPopover(true)}
+                            className="min-h-[44px] min-w-[44px]"
+                          >
+                            <IconX className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </div>
+
+                        {popoverAccessDenied ? (
+                          <Alert variant="warning" role="alert" className="mt-3">
+                            <AlertDescription>
+                              {intl.formatMessage({
+                                id: 'notifications.popover.accessRevokedAlert',
+                              })}
+                            </AlertDescription>
+                          </Alert>
+                        ) : null}
+
+                        {unreadCount > 0 ? (
+                          <div className="mt-2.5 flex justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void markAllAsRead()}
+                              className="min-h-[44px] gap-1.5 text-xs"
+                            >
+                              <IconCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                {intl.formatMessage({
+                                  id: 'notifications.popover.markAllAsReadAction',
+                                })}
+                              </span>
+                            </Button>
+                          </div>
+                        ) : null}
+
+                        <div className="mt-2 max-h-72 overflow-y-auto">
+                          {isLoadingNotifications && recentNotifications.length === 0 ? (
+                            <p role="status" className="py-4 text-xs text-muted-foreground">
+                              {intl.formatMessage({ id: 'notifications.popover.loading' })}
+                            </p>
+                          ) : recentNotifications.length === 0 ? (
+                            <p className="py-4 text-xs text-muted-foreground">
+                              {intl.formatMessage({ id: 'notifications.popover.empty' })}
+                            </p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {recentNotifications.map((item) => {
+                                const isUnread = item.readAt === undefined;
+                                const isBusy = busyNotificationId === item.id;
+                                return (
+                                  <li
+                                    key={item.id}
+                                    className={cn(
+                                      'rounded-md border p-2.5 text-xs',
+                                      isUnread ? 'border-primary/40 bg-primary/5' : 'bg-background',
+                                    )}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <Badge variant={isUnread ? 'default' : 'outline'}>
+                                          {intl.formatMessage({
+                                            id: isUnread
+                                              ? 'notifications.popover.unreadBadge'
+                                              : 'notifications.popover.readBadge',
+                                          })}
+                                        </Badge>
+                                        <Badge variant="secondary">
+                                          {intl.formatMessage({
+                                            id: NOTIFICATION_CATEGORY_LABEL_ID[item.category],
+                                          })}
+                                        </Badge>
+                                        <Badge variant="outline">
+                                          {intl.formatMessage({
+                                            id: NOTIFICATION_PRIORITY_LABEL_ID[item.priority],
+                                          })}
+                                        </Badge>
+                                      </div>
+                                      <span className="text-[11px] text-muted-foreground">
+                                        {intl.formatDate(item.createdAt, {
+                                          dateStyle: 'short',
+                                          timeStyle: 'short',
+                                        })}
+                                      </span>
+                                    </div>
+
+                                    <p className="mt-1.5 font-medium text-foreground">
+                                      {resolveNotificationTitle(item.titleKey)}
+                                    </p>
+
+                                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isBusy}
+                                        onClick={() => void handleOpenPopoverNotification(item.id)}
+                                        className="min-h-[44px] gap-1 text-xs"
+                                      >
+                                        <IconArrowUpRight
+                                          className="h-3.5 w-3.5"
+                                          aria-hidden="true"
+                                        />
+                                        <span>
+                                          {intl.formatMessage({
+                                            id: 'notifications.popover.openAction',
+                                          })}
+                                        </span>
+                                      </Button>
+
+                                      {isUnread ? (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            void handleMarkPopoverNotificationAsRead(item.id)
+                                          }
+                                          className="min-h-[44px] text-xs"
+                                        >
+                                          {intl.formatMessage({
+                                            id: 'notifications.popover.markAsReadAction',
+                                          })}
+                                        </Button>
+                                      ) : null}
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                          <Link
+                            to="/notifications"
+                            onClick={() => closeNotificationsPopover(false)}
+                            className="inline-flex min-h-[44px] items-center rounded-md px-2 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                          >
+                            {intl.formatMessage({ id: 'notifications.popover.openAllLink' })}
+                          </Link>
+                          <Link
+                            to="/notifications/preferences"
+                            onClick={() => closeNotificationsPopover(false)}
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                          >
+                            <IconSettings className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {intl.formatMessage({ id: 'notifications.popover.preferencesLink' })}
+                            </span>
+                          </Link>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <Button size="sm" variant="outline" onClick={handleLogout} className="gap-1.5">
                   <IconLogout className="h-4 w-4" aria-hidden="true" />
                   <span>{intl.formatMessage({ id: 'nav.logout' })}</span>
@@ -472,6 +959,27 @@ export function AppShell() {
       <main id="main-content" tabIndex={-1} className="container flex-1 py-8 focus:outline-none">
         <Outlet />
       </main>
+
+      <ModalDialog
+        isOpen={isSearchModalOpen}
+        titleId="global-search-dialog-title"
+        title={intl.formatMessage({ id: 'search.modal.title' })}
+        descriptionId="global-search-dialog-description"
+        description={intl.formatMessage({ id: 'search.modal.description' })}
+        closeLabel={intl.formatMessage({ id: 'search.modal.closeAction' })}
+        onClose={() => setSearchOpenForKey(null)}
+      >
+        <div className="space-y-3">
+          <Alert variant="info">
+            <AlertDescription>
+              {intl.formatMessage({ id: 'search.modal.shortcutNotice' })}
+            </AlertDescription>
+          </Alert>
+          <p className="text-sm text-muted-foreground">
+            {intl.formatMessage({ id: 'search.modal.readyNotice' })}
+          </p>
+        </div>
+      </ModalDialog>
 
       <footer className="border-t bg-muted/40">
         <div className="container flex flex-col gap-2 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">

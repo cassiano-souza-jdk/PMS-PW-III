@@ -9,6 +9,14 @@ export {
 export { AuthProvider, type AuthProviderProps } from './auth-provider';
 export { AppIntlProvider, type AppIntlProviderProps } from './intl-provider';
 export {
+  NOTIFICATION_POLL_INTERVAL_MS,
+  NOTIFICATION_RECENT_PAGE_SIZE,
+  NotificationContext,
+  useNotifications,
+  type NotificationContextValue,
+} from './notification-context';
+export { NotificationProvider, type NotificationProviderProps } from './notification-provider';
+export {
   OrganizationContext,
   useOrganization,
   type OrganizationContextValue,

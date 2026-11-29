@@ -7,6 +7,7 @@ import {
 import { ErrorBoundary } from '@/shared/ui';
 import { AuthProvider } from './auth-provider';
 import { AppIntlProvider } from './intl-provider';
+import { NotificationProvider } from './notification-provider';
 import { OrganizationProvider } from './organization-provider';
 import { PermissionProvider } from './permission-provider';
 import { ThemeProvider } from './theme-provider';
@@ -25,7 +26,9 @@ function ProvidersWithComposition({ children }: { readonly children: ReactNode }
         <ErrorBoundary logger={logger}>
           <AuthProvider>
             <OrganizationProvider>
-              <PermissionProvider>{children}</PermissionProvider>
+              <PermissionProvider>
+                <NotificationProvider>{children}</NotificationProvider>
+              </PermissionProvider>
             </OrganizationProvider>
           </AuthProvider>
         </ErrorBoundary>
