@@ -3,6 +3,12 @@ export {
   createAnalyticsPortsAdapter,
   type AnalyticsPortsAdapterOptions,
 } from './analytics-ports-adapter';
+export { createAuditContextAdapter, type AuditPortsAdapterOptions } from './audit-ports-adapter';
+export {
+  createNotificationsContextAdapter,
+  type NotificationsPortsAdapterOptions,
+} from './notifications-ports-adapter';
+export { createSearchContextAdapter, type SearchPortsAdapterOptions } from './search-ports-adapter';
 export {
   createAppContainer,
   type AppCompositionContainer,

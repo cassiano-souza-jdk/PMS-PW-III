@@ -754,6 +754,7 @@ export class AnalyticsService {
       includesThirdPartyIndividualMetrics,
       alerts: allBottleneckAlerts,
       projectsById,
+      visibleTaskIds,
       visibleProjectOverloadedCount: workload.overloadedMemberCount,
     });
 
@@ -1061,6 +1062,7 @@ export class AnalyticsService {
       readonly resolvedAt?: IsoDateTime;
     }[];
     readonly projectsById: ReadonlyMap<ProjectId, AnalyticsProjectSnapshot>;
+    readonly visibleTaskIds: ReadonlySet<string>;
     readonly visibleProjectOverloadedCount: number;
   }): AnalyticsBottlenecksSummary {
     const scopedAlerts = params.alerts.filter((alert) => {
@@ -1069,6 +1071,9 @@ export class AnalyticsService {
         if (!project || project.isDeleted || project.deletedAt !== undefined) {
           return false;
         }
+      }
+      if (alert.targetEntityType === 'TASK' && !params.visibleTaskIds.has(alert.targetEntityId)) {
+        return false;
       }
       if (params.scope === DASHBOARD_SCOPES.PROJECT) {
         return alert.projectId === params.projectId;
@@ -1754,7 +1759,11 @@ export class AnalyticsService {
     }
 
     const saved = await this.deps.transactionPort.run(
-      [TRANSACTION_RESOURCES.ORGANIZATION_SETTINGS, TRANSACTION_RESOURCES.AUDIT_EVENTS],
+      [
+        TRANSACTION_RESOURCES.ORGANIZATION_SETTINGS,
+        TRANSACTION_RESOURCES.ORGANIZATIONS,
+        TRANSACTION_RESOURCES.AUDIT_EVENTS,
+      ],
       async () => {
         const updatedSettings = await this.deps.governance.saveCalibratableWeights(
           validatedOrgId,

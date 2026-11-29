@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
 import { AnalyticsService } from '@/modules/analytics';
+import { AuditService } from '@/modules/audit';
 import {
   AuthService,
   asSessionId,
@@ -11,9 +12,7 @@ import { WebCryptoSimulatedPasswordVerifier } from '@/modules/authentication/inf
 import { InMemoryEphemeralSessionPointer } from '@/modules/authentication/infrastructure/session/ephemeral-session-pointer';
 import {
   AuthorizationManagementService,
-  PERMISSION_CODES,
   asDenyRuleId,
-  assertAuthorized,
   type CreateExplicitDenyRuleInput,
   type GrantPermissionInput,
 } from '@/modules/authorization';
@@ -77,6 +76,7 @@ import {
   type MoveCardInput,
   type UpdateColumnInput,
 } from '@/modules/kanban';
+import { NotificationService } from '@/modules/notifications';
 import {
   OrganizationService,
   type CreateOrganizationInput,
@@ -90,6 +90,7 @@ import {
   type UpdateProjectInput,
 } from '@/modules/projects';
 import { ReportService } from '@/modules/reports';
+import { SearchService } from '@/modules/search';
 import {
   TaskService,
   asTagId,
@@ -142,12 +143,12 @@ import {
   asTeamId,
   asUserId,
   assertSameOrganization,
-  isSoftDeleted,
   isUuid,
   type AttachmentBlobPayload,
   type AttachmentBlobStorePort,
   type AttachmentId,
   type BoardColumnId,
+  type DomainEventEnvelope,
   type DomainEventPublisherPort,
   type IsoDateTime,
   type OrganizationId,
@@ -157,9 +158,11 @@ import {
   type TransactionPort,
   type UserId,
 } from '@/shared/kernel';
+import { createLogger } from '@/shared/logging';
 import { PMS_DATABASE_NAME, PMS_SCHEMA_VERSION } from '@/shared/persistence';
 import { createAnalyticsPortsAdapter } from './analytics-ports-adapter';
 import { createAnalyticsAndReportsMswHandlers } from './analytics-reports-msw-handlers';
+import { createAuditContextAdapter } from './audit-ports-adapter';
 import {
   createAuthorizationAuditWriterAdapter,
   createAuthorizationContextLookupAdapter,
@@ -171,11 +174,14 @@ import {
   type DemoOrganizationSeedResult,
 } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
+import { createNotificationsContextAdapter } from './notifications-ports-adapter';
+import { createPhase11MswHandlers } from './phase11-msw-handlers';
 import {
   createProjectBoardInitializerAdapter,
   createProjectTeamLookupAdapter,
 } from './project-ports-adapter';
 import type { AppRepositoriesRegistry } from './repositories-registry';
+import { createSearchContextAdapter } from './search-ports-adapter';
 import {
   createDependencyWorkContextAdapter,
   createImpedimentWorkContextAdapter,
@@ -703,6 +709,56 @@ function resolveMswServices(deps: MswCompositionDependencies): AppServicesRegist
     }),
     analytics: analyticsService,
     reports: reportService,
+    notifications: (() => {
+      const logger = createLogger();
+      const notificationService = new NotificationService({
+        notifications: deps.repositories.notifications.notifications,
+        preferences: deps.repositories.notifications.notificationPreferences,
+        context: createNotificationsContextAdapter({
+          repositories: deps.repositories,
+          ...(deps.now !== undefined ? { now: deps.now } : {}),
+        }),
+        logger,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+        ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+      });
+      const maybeSubscribable = deps.eventBus as DomainEventPublisherPort & {
+        subscribe?: (
+          subscriber: (event: DomainEventEnvelope) => void | Promise<void>,
+        ) => () => void;
+      };
+      if (typeof maybeSubscribable.subscribe === 'function') {
+        maybeSubscribable.subscribe(async (event) => {
+          try {
+            await notificationService.processDomainEvent(event);
+          } catch (error: unknown) {
+            logger.error('notifications.post_commit_dispatch_failed', {
+              eventId: event.eventId,
+              eventType: event.eventType,
+              organizationId: event.organizationId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        });
+      }
+      return notificationService;
+    })(),
+    audit: new AuditService({
+      auditEvents: deps.repositories.audit.auditEvents,
+      context: createAuditContextAdapter({
+        repositories: deps.repositories,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+      }),
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+    }),
+    search: new SearchService({
+      context: createSearchContextAdapter({
+        repositories: deps.repositories,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+      }),
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    }),
     authorization: new AuthorizationManagementService({
       permissionGrants: deps.repositories.authorization.permissionGrants,
       explicitDenyRules: deps.repositories.authorization.explicitDenyRules,
@@ -4296,65 +4352,14 @@ export function createMswHandlers(deps: MswCompositionDependencies): readonly Ht
       }),
     ),
 
-    http.get(
-      '*/api/v1/organizations/:organizationId/audit-events',
-      withSimulatedEndpoint(deps, async ({ request, params, correlationId, now }) => {
-        const actorUserId = requireActorUserId(request);
-        const organizationId = asOrganizationId(
-          String(params.organizationId ?? ''),
-          'organizationId',
-        );
-
-        const contextLookup = createAuthorizationContextLookupAdapter(deps.repositories);
-        const [org, membership, scopeSummary, grants, explicitDenies] = await Promise.all([
-          deps.repositories.organizations.organizations.findById(organizationId),
-          contextLookup.getOrganizationMembership(organizationId, actorUserId),
-          contextLookup.getActorScopeSummary(organizationId, actorUserId),
-          deps.repositories.authorization.permissionGrants.listActiveByGrantee(
-            organizationId,
-            actorUserId,
-            now,
-          ),
-          deps.repositories.authorization.explicitDenyRules.listActiveByTargetUser(
-            organizationId,
-            actorUserId,
-            now,
-          ),
-        ]);
-
-        assertAuthorized({
-          actor: {
-            isAuthenticated: true,
-            userId: actorUserId,
-            ...(membership !== null ? { organizationMembership: membership } : {}),
-            ...scopeSummary,
-            grants,
-            explicitDenies,
-          },
-          action: PERMISSION_CODES.AUDIT_ORGANIZATION_VIEW,
-          resource: {
-            kind: 'AUDIT',
-            exists: org !== null && !isSoftDeleted(org),
-            organizationId,
-            deletedAt: org?.deletedAt,
-          },
-          context: { now },
-        });
-
-        const url = new URL(request.url);
-        const page = Number(url.searchParams.get('page') ?? '1');
-        const pageSize = Number(url.searchParams.get('pageSize') ?? '20');
-
-        const result = await deps.repositories.audit.auditEvents.listByOrganization(
-          organizationId,
-          { page, pageSize },
-        );
-
-        return buildSuccessResponse(result, correlationId, now, 200);
-      }),
-    ),
-
     ...createAnalyticsAndReportsMswHandlers({
+      services,
+      withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
+      requireActorUserId,
+      buildSuccessResponse,
+    }),
+
+    ...createPhase11MswHandlers({
       services,
       withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
       requireActorUserId,
