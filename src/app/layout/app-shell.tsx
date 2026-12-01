@@ -97,7 +97,7 @@ function navLinkClassName({ isActive }: { readonly isActive: boolean }): string 
 export function AppShell() {
   const intl = useIntl();
   const navigate = useNavigate();
-  const { env, services } = useComposition();
+  const { env, eventBus, services } = useComposition();
   const { theme, setTheme } = useTheme();
   const { isAuthenticated, user, logout } = useAuth();
   const {
@@ -397,10 +397,22 @@ export function AppShell() {
 
     void loadOnboardingBanner();
 
+    const unsubscribe = eventBus.subscribe((event) => {
+      if (
+        !event.eventType.startsWith('onboarding.') ||
+        event.organizationId !== targetOrgId ||
+        event.actorId !== targetUserId
+      ) {
+        return;
+      }
+      void loadOnboardingBanner();
+    });
+
     return () => {
       isActive = false;
+      unsubscribe();
     };
-  }, [activeOrganization, services.onboarding, sessionContextKey, user]);
+  }, [activeOrganization, eventBus, services.onboarding, sessionContextKey, user]);
 
   const activeOnboardingView =
     sessionContextKey !== null &&

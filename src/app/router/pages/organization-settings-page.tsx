@@ -14,7 +14,13 @@ import {
   type OrganizationSettingsFeedback,
   type UpdateOrganizationFormValues,
 } from '@/modules/organizations/presentation/organization-settings-panel';
-import { toAuthorizationPolicyConfig, type OrganizationSettings } from '@/modules/settings';
+import {
+  toAuthorizationPolicyConfig,
+  type OrganizationSettings,
+  type SettingsPanelFeedback,
+  type UpdateOrganizationSettingsServiceInput,
+} from '@/modules/settings';
+import { UnifiedOrganizationSettingsPanel } from '@/modules/settings/presentation';
 import { APP_ERROR_CODES, isAppError } from '@/shared/errors';
 import { getErrorMessageId, type MessageId } from '@/shared/i18n';
 import {
@@ -54,7 +60,7 @@ export function OrganizationSettingsPage() {
   const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization, refreshOrganizations } = useOrganization();
-  const { can } = usePermission();
+  const { can, refreshPermissions } = usePermission();
 
   const [loadedData, setLoadedData] = useState<LoadedOrgData>(INITIAL_LOADED_DATA);
   const [detailsFeedback, setDetailsFeedback] = useState<OrganizationSettingsFeedback | null>(null);
@@ -62,6 +68,9 @@ export function OrganizationSettingsPage() {
   const [visibilityFeedback, setVisibilityFeedback] = useState<OrganizationSettingsFeedback | null>(
     null,
   );
+  const [unifiedSettingsFeedback, setUnifiedSettingsFeedback] =
+    useState<SettingsPanelFeedback | null>(null);
+  const [isSavingUnifiedSettings, setIsSavingUnifiedSettings] = useState<boolean>(false);
 
   const canViewDetails = can(PERMISSION_CODES.ORGANIZATION_VIEW);
   const canUpdateDetails = can(PERMISSION_CODES.ORGANIZATION_UPDATE);
@@ -343,6 +352,7 @@ export function OrganizationSettingsPage() {
         policyConfig: nextPolicyConfig,
         allowManagerViewIndividualProductivity: updated.allowManagerViewIndividualProductivity,
       }));
+      await refreshPermissions();
       setVisibilityFeedback({
         type: 'success',
         message: intl.formatMessage({ id: 'settings.productivityVisibility.saveSuccess' }),
@@ -358,37 +368,85 @@ export function OrganizationSettingsPage() {
     }
   };
 
+  const handleUpdateUnifiedSettings = async (input: UpdateOrganizationSettingsServiceInput) => {
+    setUnifiedSettingsFeedback(null);
+    setIsSavingUnifiedSettings(true);
+    try {
+      const updated = await services.settings.updateOrganizationSettings(
+        user.id,
+        activeOrganization.id,
+        input,
+      );
+      const nextPolicyConfig = toAuthorizationPolicyConfig(updated);
+      setLoadedData((current) => ({
+        ...current,
+        orgId: activeOrganization.id,
+        settings: updated,
+        policyConfig: nextPolicyConfig,
+        allowManagerViewIndividualProductivity:
+          updated.pendingPermissionDefaults.allowManagerViewIndividualProductivity,
+      }));
+      await refreshPermissions();
+      setUnifiedSettingsFeedback({
+        type: 'success',
+        message: intl.formatMessage({ id: 'settings.unified.saveSuccess' }),
+      });
+    } catch (error) {
+      const messageId = isAppError(error)
+        ? getErrorMessageId(error.code)
+        : 'errors.UNEXPECTED_ERROR';
+      setUnifiedSettingsFeedback({
+        type: 'destructive',
+        message: intl.formatMessage({ id: messageId }),
+        ...(isAppError(error) ? { errorCode: error.code } : {}),
+      });
+    } finally {
+      setIsSavingUnifiedSettings(false);
+    }
+  };
+
   return (
-    <OrganizationSettingsPanel
-      organizationName={currentDetails?.name ?? activeOrganization.name}
-      organizationSlug={currentDetails?.slug ?? activeOrganization.slug}
-      {...(currentDetails?.description !== undefined
-        ? { organizationDescription: currentDetails.description }
-        : {})}
-      isDemo={activeOrganization.isDemo}
-      actorRole={activeOrganization.role}
-      currentUserId={user.id}
-      canViewDetails={canViewDetails}
-      canUpdateDetails={canUpdateDetails}
-      canViewMembers={canViewMembers}
-      canManageRoles={canManageRoles}
-      canManageMembers={canManageMembers}
-      canManageProductivityVisibility={canManageProductivityVisibility}
-      allowManagerViewIndividualProductivity={
-        isCurrentOrgLoaded ? loadedData.allowManagerViewIndividualProductivity : false
-      }
-      members={currentMembers}
-      isLoadingDetails={canViewDetails && !isCurrentOrgLoaded}
-      isLoadingMembers={canViewMembers && !isCurrentOrgLoaded}
-      isLoadingProductivityVisibility={canManageProductivityVisibility && !isCurrentOrgLoaded}
-      detailsFeedback={detailsFeedback}
-      membersFeedback={membersFeedback}
-      productivityVisibilityFeedback={visibilityFeedback}
-      onUpdateOrganization={handleUpdateOrganization}
-      onChangeMemberRole={handleChangeMemberRole}
-      onToggleMemberStatus={handleToggleMemberStatus}
-      onUpdateProductivityVisibility={handleUpdateProductivityVisibility}
-    />
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      <OrganizationSettingsPanel
+        organizationName={currentDetails?.name ?? activeOrganization.name}
+        organizationSlug={currentDetails?.slug ?? activeOrganization.slug}
+        {...(currentDetails?.description !== undefined
+          ? { organizationDescription: currentDetails.description }
+          : {})}
+        isDemo={activeOrganization.isDemo}
+        actorRole={activeOrganization.role}
+        currentUserId={user.id}
+        canViewDetails={canViewDetails}
+        canUpdateDetails={canUpdateDetails}
+        canViewMembers={canViewMembers}
+        canManageRoles={canManageRoles}
+        canManageMembers={canManageMembers}
+        canManageProductivityVisibility={canManageProductivityVisibility}
+        allowManagerViewIndividualProductivity={
+          isCurrentOrgLoaded ? loadedData.allowManagerViewIndividualProductivity : false
+        }
+        members={currentMembers}
+        isLoadingDetails={canViewDetails && !isCurrentOrgLoaded}
+        isLoadingMembers={canViewMembers && !isCurrentOrgLoaded}
+        isLoadingProductivityVisibility={canManageProductivityVisibility && !isCurrentOrgLoaded}
+        detailsFeedback={detailsFeedback}
+        membersFeedback={membersFeedback}
+        productivityVisibilityFeedback={visibilityFeedback}
+        onUpdateOrganization={handleUpdateOrganization}
+        onChangeMemberRole={handleChangeMemberRole}
+        onToggleMemberStatus={handleToggleMemberStatus}
+        onUpdateProductivityVisibility={handleUpdateProductivityVisibility}
+      />
+
+      <UnifiedOrganizationSettingsPanel
+        settings={isCurrentOrgLoaded ? loadedData.settings : null}
+        canManageSettings={canManageProductivityVisibility}
+        isLoading={canCheckVisibilitySettings && !isCurrentOrgLoaded}
+        isSaving={isSavingUnifiedSettings}
+        feedback={unifiedSettingsFeedback}
+        onSave={handleUpdateUnifiedSettings}
+      />
+    </div>
   );
 }
 

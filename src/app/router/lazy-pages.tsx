@@ -29,6 +29,10 @@ const NotificationPreferencesPage = lazy(() => import('./pages/notification-pref
 const AuditPage = lazy(() => import('./pages/audit-page'));
 const SearchPage = lazy(() => import('./pages/search-page'));
 const PermissionsPage = lazy(() => import('./pages/permissions-page'));
+const BackupsPage = lazy(() => import('./pages/backups-page'));
+const TrashPage = lazy(() => import('./pages/trash-page'));
+const OnboardingPage = lazy(() => import('./pages/onboarding-page'));
+const HelpPage = lazy(() => import('./pages/help-page'));
 
 export function LazyFoundationHomePage() {
   return (
@@ -250,6 +254,38 @@ export function LazyPermissionsPage() {
   return (
     <RouteSuspense>
       <PermissionsPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyBackupsPage() {
+  return (
+    <RouteSuspense>
+      <BackupsPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyTrashPage() {
+  return (
+    <RouteSuspense>
+      <TrashPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyOnboardingPage() {
+  return (
+    <RouteSuspense>
+      <OnboardingPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyHelpPage() {
+  return (
+    <RouteSuspense>
+      <HelpPage />
     </RouteSuspense>
   );
 }

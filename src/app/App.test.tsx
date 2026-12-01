@@ -15,12 +15,20 @@ import {
 import { NOTIFICATION_POLL_INTERVAL_MS } from '@/app/providers';
 import { appRoutes } from '@/app/router/routes';
 import { InMemoryEphemeralSessionPointer } from '@/modules/authentication/infrastructure/session/ephemeral-session-pointer';
+import { GRANT_STATUSES, PERMISSION_CODES, PERMISSION_SCOPE_TYPES } from '@/modules/authorization';
 import {
   NOTIFICATION_CATEGORIES,
   buildNotificationDeduplicationKey,
 } from '@/modules/notifications';
 import { ptBRMessages } from '@/shared/i18n';
-import { PRIORITIES, asEventId, asIsoDateTime, asNotificationId } from '@/shared/kernel';
+import {
+  ORGANIZATION_ROLES,
+  PRIORITIES,
+  asEventId,
+  asGrantId,
+  asIsoDateTime,
+  asNotificationId,
+} from '@/shared/kernel';
 import { createLogger, createMemoryLogSink } from '@/shared/logging';
 import { PMS_DATABASE_NAME, ensureDatabaseOpen } from '@/shared/persistence';
 import { App } from './App';
@@ -346,7 +354,8 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       const router = createMemoryRouter(appRoutes, {
         initialEntries: ['/demo'],
       });
-      const { container } = render(<App container={appContainer} router={router} />);
+      const firstView = render(<App container={appContainer} router={router} />);
+      const { container } = firstView;
 
       await screen.findByRole('heading', {
         level: 1,
@@ -480,7 +489,8 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       const router = createMemoryRouter(appRoutes, {
         initialEntries: ['/notifications'],
       });
-      const { container } = render(<App container={appContainer} router={router} />);
+      const firstView = render(<App container={appContainer} router={router} />);
+      const { container } = firstView;
 
       expect(
         await screen.findByRole('heading', {
@@ -576,7 +586,8 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       const router = createMemoryRouter(appRoutes, {
         initialEntries: ['/audit'],
       });
-      const { container } = render(<App container={appContainer} router={router} />);
+      const firstView = render(<App container={appContainer} router={router} />);
+      const { container } = firstView;
 
       expect(
         await screen.findByRole('heading', {
@@ -740,6 +751,183 @@ describe('App foundation shell, routing, theme and accessibility', () => {
         within(memberEnabledNav).queryByRole('link', { name: ptBRMessages['nav.backups'] }),
       ).not.toBeInTheDocument();
       expect(await axe(memberEnabledView.container)).toHaveNoViolations();
+    },
+  );
+
+  it(
+    'monta as rotas lazy /backups, /trash, /settings (unificada), /onboarding, /help e /demo (DemoMaintenancePanel condicional) com 0 violações vitest-axe',
+    { timeout: 45_000 },
+    async () => {
+      const user = userEvent.setup();
+      const appContainer = await createIsolatedContainer();
+      await appContainer.seedDemoOrganization();
+      await appContainer.services.auth.enterDemoProfile({ role: 'ADMIN' });
+
+      const router = createMemoryRouter(appRoutes, {
+        initialEntries: ['/backups'],
+      });
+      const firstView = render(<App container={appContainer} router={router} />);
+      const { container } = firstView;
+
+      // 1. /backups
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['backups.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: ptBRMessages['backups.actions.createManual'] }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      // 2. /trash
+      await act(async () => {
+        await router.navigate('/trash');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['trash.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText(ptBRMessages['trash.scope.ORGANIZATION'])).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      // 3. /settings (inclui painel unificado + painéis existentes)
+      await act(async () => {
+        await router.navigate('/settings');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 2,
+          name: ptBRMessages['settings.unified.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: ptBRMessages['settings.unified.saveAction'] }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {
+          name: ptBRMessages['settings.shortcuts.feedbackGovernanceLink'],
+        }),
+      ).toHaveAttribute('href', '/feedback/governance');
+      expect(
+        screen.getByRole('link', {
+          name: ptBRMessages['settings.shortcuts.analyticsCalibrationLink'],
+        }),
+      ).toHaveAttribute('href', '/analytics');
+      expect(await axe(container)).toHaveNoViolations();
+
+      // 4. /onboarding (conclui etapa e sincroniza com banner do AppShell)
+      await act(async () => {
+        await router.navigate('/onboarding');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['onboarding.title'],
+        }),
+      ).toBeInTheDocument();
+      const progressBar = await screen.findByRole('progressbar');
+      expect(progressBar).toHaveAttribute('aria-valuenow', '0');
+      const completeButtons = screen.getAllByRole('button', {
+        name: ptBRMessages['onboarding.actions.complete'],
+      });
+      expect(completeButtons.length).toBeGreaterThan(0);
+      expect(await axe(container)).toHaveNoViolations();
+
+      await user.click(completeButtons[0]!);
+      await waitFor(() => {
+        expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow', '0');
+      });
+
+      // 5. /help
+      await act(async () => {
+        await router.navigate('/help');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['help.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(ptBRMessages['help.localOnlyNotice'])).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', {
+          level: 2,
+          name: ptBRMessages['help.contextual.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      // 6. /demo sem grant DEMO_MAINTENANCE_* oculta DemoMaintenancePanel; com grant exibe
+      await act(async () => {
+        await router.navigate('/demo');
+      });
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: ptBRMessages['auth.demo.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {
+          level: 2,
+          name: ptBRMessages['backups.demoMaintenance.title'],
+        }),
+      ).not.toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
+
+      await appContainer.repositories.authorization.permissionGrants.save({
+        id: asGrantId('11111111-1111-4111-8111-111111111901'),
+        organizationId: DEMO_ORG_ID,
+        granteeUserId: DEMO_ADMIN_USER_ID,
+        permission: PERMISSION_CODES.DEMO_MAINTENANCE_VIEW,
+        scopeType: PERMISSION_SCOPE_TYPES.ORGANIZATION,
+        grantedByUserId: DEMO_ADMIN_USER_ID,
+        grantedByRole: ORGANIZATION_ROLES.ADMIN,
+        grantedByHasSpecialAuthority: true,
+        grantedAt: asIsoDateTime('2026-11-30T10:00:00.000Z'),
+        status: GRANT_STATUSES.ACTIVE,
+        reason: 'Smoke test demo maintenance view',
+      });
+      await appContainer.repositories.authorization.permissionGrants.save({
+        id: asGrantId('11111111-1111-4111-8111-111111111902'),
+        organizationId: DEMO_ORG_ID,
+        granteeUserId: DEMO_ADMIN_USER_ID,
+        permission: PERMISSION_CODES.DEMO_MAINTENANCE_RESTORE,
+        scopeType: PERMISSION_SCOPE_TYPES.ORGANIZATION,
+        grantedByUserId: DEMO_ADMIN_USER_ID,
+        grantedByRole: ORGANIZATION_ROLES.ADMIN,
+        grantedByHasSpecialAuthority: true,
+        grantedAt: asIsoDateTime('2026-11-30T10:00:00.000Z'),
+        status: GRANT_STATUSES.ACTIVE,
+        reason: 'Smoke test demo maintenance restore',
+      });
+
+      // Recarrega via re-entrada em /demo para atualizar PermissionProvider
+      firstView.unmount();
+      await appContainer.services.auth.enterDemoProfile({ role: 'ADMIN' });
+      const demoMaintenanceRouter = createMemoryRouter(appRoutes, {
+        initialEntries: ['/demo'],
+      });
+      const demoMaintenanceView = render(
+        <App container={appContainer} router={demoMaintenanceRouter} />,
+      );
+
+      expect(
+        await within(demoMaintenanceView.container).findByRole('heading', {
+          level: 2,
+          name: ptBRMessages['backups.demoMaintenance.title'],
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(demoMaintenanceView.container).getByRole('button', {
+          name: ptBRMessages['backups.demoMaintenance.restoreAction'],
+        }),
+      ).toBeInTheDocument();
+      expect(await axe(demoMaintenanceView.container)).toHaveNoViolations();
     },
   );
 });
