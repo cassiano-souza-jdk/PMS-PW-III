@@ -20,6 +20,17 @@ import { HelpService } from '@/modules/help';
 import { ImpedimentService } from '@/modules/impediments';
 import { InvitationService } from '@/modules/invitations';
 import { KanbanService } from '@/modules/kanban';
+import {
+  MONITORING_DATABASE_NAME,
+  MonitoringService,
+  type TechnicalLogRepositoryPort,
+} from '@/modules/monitoring';
+import {
+  createMonitoringDatabase,
+  type CreateMonitoringDatabaseOptions,
+  type MonitoringDatabase,
+} from '@/modules/monitoring/infrastructure/persistence/monitoring-database';
+import { DexieTechnicalLogRepository } from '@/modules/monitoring/infrastructure/repositories/dexie-technical-log.repository';
 import { NotificationService } from '@/modules/notifications';
 import { OnboardingService } from '@/modules/onboarding';
 import { OrganizationService } from '@/modules/organizations';
@@ -40,13 +51,14 @@ import {
 } from '@/shared/http';
 import {
   MEMBERSHIP_STATUSES,
+  asIsoDateTime,
   type AttachmentBlobStorePort,
   type IsoDateTime,
   type OrganizationId,
   type TransactionPort,
   type UserId,
 } from '@/shared/kernel';
-import { createLogger, type Logger } from '@/shared/logging';
+import { createConsoleLogSink, createLogger, type LogSink, type Logger } from '@/shared/logging';
 import {
   DexieAttachmentBlobStore,
   DexieTransactionAdapter,
@@ -65,6 +77,11 @@ import { createBackupsPortsAdapter } from './backups-ports-adapter';
 import { ensureDemoOrganizationSeeded, type DemoOrganizationSeedResult } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
 import { createHelpPortsAdapter } from './help-ports-adapter';
+import {
+  createCompositeMonitoringLogSink,
+  createMonitoringPortsAdapter,
+  type MonitoringPortsAdapterOptions,
+} from './monitoring-ports-adapter';
 import { createNotificationsContextAdapter } from './notifications-ports-adapter';
 import { createOnboardingPortsAdapter } from './onboarding-ports-adapter';
 import {
@@ -109,6 +126,7 @@ export interface AppServicesRegistry {
   readonly settings: SettingsService;
   readonly onboarding: OnboardingService;
   readonly help: HelpService;
+  readonly monitoring: MonitoringService;
   readonly authorization: AuthorizationManagementService;
 }
 
@@ -116,6 +134,8 @@ export interface AppCompositionContainer {
   readonly env: AppEnv;
   readonly logger: Logger;
   readonly db: PmsDatabase;
+  readonly monitoringDb: MonitoringDatabase;
+  readonly monitoringRepository: TechnicalLogRepositoryPort;
   readonly eventBus: PostCommitDomainEventBus;
   readonly transactionPort: TransactionPort;
   readonly attachmentBlobStore: AttachmentBlobStorePort;
@@ -131,8 +151,16 @@ export interface AppCompositionContainer {
 export interface CreateAppContainerOptions {
   readonly env?: AppEnv;
   readonly logger?: Logger;
+  readonly logSink?: LogSink;
   readonly db?: PmsDatabase;
   readonly dbOptions?: CreatePmsDatabaseOptions;
+  readonly monitoringDb?: MonitoringDatabase;
+  readonly monitoringDbOptions?: CreateMonitoringDatabaseOptions;
+  readonly monitoringRepository?: TechnicalLogRepositoryPort;
+  readonly resolveActiveOrganizationId?: () => OrganizationId | null | undefined;
+  readonly isMswActive?: MonitoringPortsAdapterOptions['isMswActive'];
+  readonly getServiceWorkerStatus?: MonitoringPortsAdapterOptions['getServiceWorkerStatus'];
+  readonly purgeExpiredMonitoringOnInit?: boolean;
   readonly eventBus?: PostCommitDomainEventBus;
   readonly transactionPort?: TransactionPort;
   readonly attachmentBlobStore?: AttachmentBlobStorePort;
@@ -158,10 +186,36 @@ export function createAppContainer(
   options: CreateAppContainerOptions = {},
 ): AppCompositionContainer {
   const resolvedEnv = options.env ?? defaultEnv;
+  const resolvedMonitoringDbOptions: CreateMonitoringDatabaseOptions | undefined =
+    options.monitoringDbOptions ??
+    (options.dbOptions?.indexedDB !== undefined
+      ? {
+          databaseName: `${MONITORING_DATABASE_NAME}_${options.dbOptions.databaseName ?? 'isolated'}`,
+          indexedDB: options.dbOptions.indexedDB,
+          ...(options.dbOptions.IDBKeyRange !== undefined
+            ? { IDBKeyRange: options.dbOptions.IDBKeyRange }
+            : {}),
+        }
+      : undefined);
+
+  const resolvedMonitoringDb =
+    options.monitoringDb ?? createMonitoringDatabase(resolvedMonitoringDbOptions);
+  const resolvedMonitoringRepository =
+    options.monitoringRepository ?? new DexieTechnicalLogRepository(resolvedMonitoringDb);
+
   const resolvedLogger =
     options.logger ??
     createLogger({
       minLevel: resolvedEnv.VITE_LOG_LEVEL,
+      sink: createCompositeMonitoringLogSink({
+        baseSink: options.logSink ?? createConsoleLogSink(),
+        repository: resolvedMonitoringRepository,
+        ...(options.resolveActiveOrganizationId !== undefined
+          ? { resolveActiveOrganizationId: options.resolveActiveOrganizationId }
+          : {}),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
     });
 
   const resolvedDb = options.db ?? createPmsDatabase(options.dbOptions);
@@ -547,6 +601,21 @@ export function createAppContainer(
         context: createHelpPortsAdapter(resolvedRepositories),
         ...(options.now !== undefined ? { now: options.now } : {}),
       }),
+      monitoring: new MonitoringService({
+        technicalLogs: resolvedMonitoringRepository,
+        context: createMonitoringPortsAdapter({
+          repositories: resolvedRepositories,
+          env: resolvedEnv,
+          ...(options.isMswActive !== undefined ? { isMswActive: options.isMswActive } : {}),
+          ...(options.getServiceWorkerStatus !== undefined
+            ? { getServiceWorkerStatus: options.getServiceWorkerStatus }
+            : {}),
+          ...(options.now !== undefined ? { now: options.now } : {}),
+          ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+        }),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
       authorization: new AuthorizationManagementService({
         permissionGrants: resolvedRepositories.authorization.permissionGrants,
         explicitDenyRules: resolvedRepositories.authorization.explicitDenyRules,
@@ -577,10 +646,22 @@ export function createAppContainer(
     }
   });
 
+  const shouldPurgeExpiredOnInit =
+    options.purgeExpiredMonitoringOnInit ??
+    (options.now === undefined && typeof globalThis.indexedDB !== 'undefined');
+  if (shouldPurgeExpiredOnInit) {
+    const initNow = asIsoDateTime(new Date().toISOString());
+    void resolvedMonitoringRepository.purgeExpired(initNow).catch(() => {
+      // Non-blocking best-effort retention cleanup (> 30 days) on startup.
+    });
+  }
+
   return Object.freeze({
     env: resolvedEnv,
     logger: resolvedLogger,
     db: resolvedDb,
+    monitoringDb: resolvedMonitoringDb,
+    monitoringRepository: resolvedMonitoringRepository,
     eventBus: resolvedEventBus,
     transactionPort: resolvedTransactionPort,
     attachmentBlobStore: resolvedAttachmentBlobStore,
