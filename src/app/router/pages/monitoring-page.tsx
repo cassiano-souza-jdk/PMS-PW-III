@@ -403,7 +403,7 @@ export function MonitoringPage() {
       onClearFilters={() => {
         setFeedback(null);
         setPage(1);
-        setFilters(INITIAL_FILTERS);
+        setFilters({ ...INITIAL_FILTERS });
       }}
       onChangePage={(nextPage) => {
         setFeedback(null);

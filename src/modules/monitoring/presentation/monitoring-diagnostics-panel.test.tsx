@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IntlProvider } from 'react-intl';
@@ -10,6 +11,7 @@ import {
   TECHNICAL_LOG_SOURCES,
   asTechnicalLogId,
   type MonitoringDiagnosticsSnapshot,
+  type MonitoringFilterFormState,
   type MonitoringPaginatedLogsResult,
 } from '@/modules/monitoring';
 import {
@@ -304,5 +306,76 @@ describe('MonitoringDiagnosticsPanel & TrashManagementPanel (F13-T04)', () => {
       item,
       confirmedExplicitly: true,
     });
+  });
+
+  it('resets filter draft reliably on clear even when parent resets filters to the initial reference', async () => {
+    const user = userEvent.setup();
+    const onApplyFiltersSpy = vi.fn();
+    const SINGLETON_INITIAL_FILTERS: MonitoringFilterFormState = {
+      includeGlobalScope: false,
+    };
+
+    function StatefulHarness() {
+      const [filters, setFilters] = useState<MonitoringFilterFormState>(SINGLETON_INITIAL_FILTERS);
+
+      return (
+        <IntlProvider locale={DEFAULT_LOCALE} messages={ptBRMessages}>
+          <MonitoringDiagnosticsPanel
+            organizationName="Organização Demo"
+            canManageMonitoring
+            diagnostics={createSnapshot()}
+            filters={filters}
+            paginatedLogs={createPaginatedLogs()}
+            page={1}
+            isLoading={false}
+            isRefreshingDiagnostics={false}
+            isExporting={false}
+            isPurging={false}
+            feedback={null}
+            announcement=""
+            onRefreshDiagnostics={vi.fn(async () => undefined)}
+            onApplyFilters={(next) => {
+              onApplyFiltersSpy(next);
+              setFilters(next);
+            }}
+            onClearFilters={() => setFilters(SINGLETON_INITIAL_FILTERS)}
+            onChangePage={vi.fn()}
+            onExportDiagnostics={vi.fn(async () => undefined)}
+            onPurgeLogs={vi.fn(async () => true)}
+          />
+        </IntlProvider>
+      );
+    }
+
+    render(<StatefulHarness />);
+
+    const levelSelect = screen.getByLabelText(ptBRMessages['monitoring.filters.levelLabel']);
+    const includeGlobalCheckbox = screen.getByLabelText(
+      ptBRMessages['monitoring.filters.includeGlobalScopeLabel'],
+    );
+
+    await user.selectOptions(levelSelect, TECHNICAL_LOG_LEVELS.ERROR);
+    await user.click(
+      screen.getByRole('button', { name: ptBRMessages['monitoring.filters.applyAction'] }),
+    );
+    expect(onApplyFiltersSpy).toHaveBeenLastCalledWith({
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      includeGlobalScope: false,
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: ptBRMessages['monitoring.filters.clearAction'] }),
+    );
+    expect(levelSelect).toHaveValue('');
+
+    await user.click(includeGlobalCheckbox);
+    await user.click(
+      screen.getByRole('button', { name: ptBRMessages['monitoring.filters.applyAction'] }),
+    );
+
+    expect(onApplyFiltersSpy).toHaveBeenLastCalledWith({
+      includeGlobalScope: true,
+    });
+    expect(onApplyFiltersSpy.mock.calls[1]?.[0]).not.toHaveProperty('level');
   });
 });

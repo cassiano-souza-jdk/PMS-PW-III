@@ -142,29 +142,19 @@ export function MonitoringDiagnosticsPanel({
   const purgeOrgCheckboxId = useId();
   const purgeGlobalCheckboxId = useId();
 
-  const [draftState, setDraftState] = useState<{
-    readonly source: MonitoringFilterFormState;
-    readonly draft: FilterDraftState;
-  }>(() => ({
-    source: filters,
-    draft: buildFilterDraft(filters),
-  }));
+  const [draft, setDraft] = useState<FilterDraftState>(() => buildFilterDraft(filters));
+  const [syncedFilters, setSyncedFilters] = useState<MonitoringFilterFormState>(filters);
+  if (syncedFilters !== filters) {
+    setSyncedFilters(filters);
+    setDraft(buildFilterDraft(filters));
+  }
   const [dateValidationError, setDateValidationError] = useState<string | null>(null);
   const [isPurgeModalOpen, setIsPurgeModalOpen] = useState<boolean>(false);
   const [purgeOrganizationScope, setPurgeOrganizationScope] = useState<boolean>(false);
   const [purgeGlobalScope, setPurgeGlobalScope] = useState<boolean>(false);
 
-  const draft = draftState.source === filters ? draftState.draft : buildFilterDraft(filters);
-
   const updateDraft = (updater: (prev: FilterDraftState) => FilterDraftState) => {
-    setDraftState((prevState) => {
-      const currentDraft =
-        prevState.source === filters ? prevState.draft : buildFilterDraft(filters);
-      return {
-        source: filters,
-        draft: updater(currentDraft),
-      };
-    });
+    setDraft((prev) => updater(prev));
   };
 
   useEffect(() => {
@@ -194,6 +184,7 @@ export function MonitoringDiagnosticsPanel({
 
   const handleResetFilters = () => {
     setDateValidationError(null);
+    setDraft(buildFilterDraft({ includeGlobalScope: false }));
     onClearFilters();
   };
 
