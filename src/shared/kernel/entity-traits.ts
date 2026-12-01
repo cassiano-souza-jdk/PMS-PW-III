@@ -1,4 +1,6 @@
-import { AuthorizationError, ValidationError } from '@/shared/errors';
+import { AuthorizationError, NotFoundError, ValidationError } from '@/shared/errors';
+import type { MembershipStatus } from './enums';
+import { MEMBERSHIP_STATUSES } from './enums';
 import type { OrganizationId, UserId } from './identifiers';
 import type { IsoDateTime } from './temporal';
 
@@ -87,4 +89,57 @@ export function assertSameOrganization(
       },
     );
   }
+}
+
+export interface OrganizationMembershipCheckInput<
+  TProfile extends {
+    readonly organizationId: OrganizationId;
+    readonly membershipStatus?: MembershipStatus;
+  },
+> {
+  readonly organizationExists: boolean;
+  readonly organizationId: OrganizationId;
+  readonly profile: TProfile | null;
+}
+
+/**
+ * Verifies target organization existence and ACTIVE actor membership without overloading
+ * an unrelated feature permission (e.g. SEARCH_EXECUTE).
+ */
+export function assertActiveOrganizationMembership<
+  TProfile extends {
+    readonly organizationId: OrganizationId;
+    readonly membershipStatus?: MembershipStatus;
+  },
+>(input: OrganizationMembershipCheckInput<TProfile>): TProfile {
+  if (!input.organizationExists) {
+    throw new NotFoundError(`Organization "${input.organizationId}" was not found.`, {
+      details: { reasonCode: 'DENIED_NOT_FOUND', organizationId: input.organizationId },
+    });
+  }
+
+  if (input.profile === null) {
+    throw new AuthorizationError('Actor is not a member of the target organization.', {
+      details: { reasonCode: 'DENIED_NOT_MEMBER', organizationId: input.organizationId },
+    });
+  }
+
+  if (input.profile.organizationId !== input.organizationId) {
+    throw new AuthorizationError('Cross-organization access is denied.', {
+      details: { reasonCode: 'DENIED_CROSS_ORGANIZATION', organizationId: input.organizationId },
+    });
+  }
+
+  const status = input.profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE;
+  if (status !== MEMBERSHIP_STATUSES.ACTIVE) {
+    throw new AuthorizationError('Actor membership is not active in the target organization.', {
+      details: {
+        reasonCode: 'DENIED_INACTIVE_MEMBER',
+        organizationId: input.organizationId,
+        status,
+      },
+    });
+  }
+
+  return input.profile;
 }

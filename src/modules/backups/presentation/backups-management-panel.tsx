@@ -66,7 +66,7 @@ export interface BackupsManagementPanelProps {
   readonly onCreateBackup: (
     kind: Extract<BackupKind, 'MANUAL' | 'AUTO_DAILY'>,
     reason?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   readonly onExportOrganization: () => Promise<void>;
   readonly onPreviewRestore: (backupId: BackupId) => Promise<void>;
   readonly onPreviewImport: (rawJson: string) => Promise<void>;
@@ -310,7 +310,11 @@ export function BackupsManagementPanel({
                             void onCreateBackup(
                               BACKUP_KINDS.MANUAL,
                               trimmed.length > 0 ? trimmed : undefined,
-                            ).then(() => setCreateReason(''));
+                            ).then((succeeded) => {
+                              if (succeeded) {
+                                setCreateReason('');
+                              }
+                            });
                           }}
                           className="min-h-[44px]"
                         >
@@ -333,7 +337,11 @@ export function BackupsManagementPanel({
                             void onCreateBackup(
                               BACKUP_KINDS.AUTO_DAILY,
                               trimmed.length > 0 ? trimmed : undefined,
-                            ).then(() => setCreateReason(''));
+                            ).then((succeeded) => {
+                              if (succeeded) {
+                                setCreateReason('');
+                              }
+                            });
                           }}
                           className="min-h-[44px]"
                         >

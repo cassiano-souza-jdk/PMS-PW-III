@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AuthorizationError, ValidationError } from '@/shared/errors';
+import { AuthorizationError, NotFoundError, ValidationError } from '@/shared/errors';
 import {
   DISALLOWED_ATTACHMENT_MIME_TYPES,
   MAX_ATTACHMENT_SIZE_BYTES,
   MAX_CONTEXT_ATTACHMENTS_SIZE_BYTES,
+  MEMBERSHIP_STATUSES,
   METRIC_AVAILABILITY_STATUSES,
   METRIC_UNAVAILABLE_REASONS,
   SYSTEM_ACTOR_ID,
@@ -16,6 +17,7 @@ import {
   asTaskId,
   asUserId,
   asUuid,
+  assertActiveOrganizationMembership,
   assertSameOrganization,
   assertValidDateRange,
   assertValidPaginationParams,
@@ -121,6 +123,54 @@ describe('Shared Kernel — Organization Isolation, SoftDelete & Pagination', ()
 
     expect(() => assertSameOrganization(orgA, orgA, 'task')).not.toThrow();
     expect(() => assertSameOrganization(orgA, orgB, 'task')).toThrow(AuthorizationError);
+  });
+
+  it('asserts active organization membership without overloading unrelated feature permissions', () => {
+    const orgA = asOrganizationId(VALID_UUID_1);
+    const orgB = asOrganizationId(VALID_UUID_2);
+
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: false,
+        organizationId: orgA,
+        profile: null,
+      }),
+    ).toThrow(NotFoundError);
+
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: true,
+        organizationId: orgA,
+        profile: null,
+      }),
+    ).toThrow(AuthorizationError);
+
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: true,
+        organizationId: orgA,
+        profile: { organizationId: orgB, membershipStatus: MEMBERSHIP_STATUSES.ACTIVE },
+      }),
+    ).toThrow(AuthorizationError);
+
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: true,
+        organizationId: orgA,
+        profile: { organizationId: orgA, membershipStatus: MEMBERSHIP_STATUSES.SUSPENDED },
+      }),
+    ).toThrow(AuthorizationError);
+
+    const active = assertActiveOrganizationMembership({
+      organizationExists: true,
+      organizationId: orgA,
+      profile: {
+        organizationId: orgA,
+        membershipStatus: MEMBERSHIP_STATUSES.ACTIVE,
+        role: 'ADMIN',
+      },
+    });
+    expect(active.role).toBe('ADMIN');
   });
 
   it('evaluates soft-deletion and validates pagination helpers', () => {

@@ -21,6 +21,7 @@ import {
   asTaskId,
   asUserId,
   asUuid,
+  assertActiveOrganizationMembership,
   createDomainEvent,
   isUuid,
   type CorrelationId,
@@ -320,19 +321,13 @@ export class TrashService {
       this.deps.context.getPolicyConfig(validatedOrgId),
     ]);
 
-    const actor = toAuthorizationActor(validatedActorId, profile);
-
-    // Ensure actor is an active member of the target organization (Step 1-4 fail-closed check).
-    assertAuthorized({
-      actor,
-      action: PERMISSION_CODES.SEARCH_EXECUTE,
-      resource: {
-        kind: 'TRASH',
-        exists: orgExists,
-        organizationId: validatedOrgId,
-      },
-      context: { now, policyConfig },
+    assertActiveOrganizationMembership({
+      organizationExists: orgExists,
+      organizationId: validatedOrgId,
+      profile,
     });
+
+    const actor = toAuthorizationActor(validatedActorId, profile);
 
     const candidates = await this.deps.context.listDeletedItems(validatedOrgId);
 

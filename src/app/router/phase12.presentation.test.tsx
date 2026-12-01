@@ -402,11 +402,11 @@ describe('Phase 12 — Backups, Demo Maintenance, Trash, Unified Settings, Onboa
         name: ptBRMessages['settings.unified.title'],
       }),
     ).toBeInTheDocument();
-    expect(await axe(container)).toHaveNoViolations();
 
-    const memberTrashCheckbox = screen.getByLabelText(
+    const memberTrashCheckbox = await screen.findByLabelText(
       ptBRMessages['settings.defaults.allowMemberTrashAccessLabel'],
     );
+    expect(await axe(container)).toHaveNoViolations();
     expect(memberTrashCheckbox).not.toBeChecked();
     await user.click(memberTrashCheckbox);
     await user.click(
