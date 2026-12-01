@@ -13,7 +13,13 @@ export {
 export type { OrganizationSettingsRepositoryPort } from './application/ports/settings-repository.port';
 export type {
   SettingsActorProfileSnapshot,
+  SettingsAuditEntry,
   SettingsContextPort,
   SettingsOrganizationSnapshot,
 } from './application/ports/settings-context.port';
+export {
+  SettingsService,
+  type SettingsServiceDependencies,
+  type UpdateOrganizationSettingsServiceInput,
+} from './application/services/settings-service';
 export { toAuthorizationPolicyConfig } from './application/to-authorization-policy-config';

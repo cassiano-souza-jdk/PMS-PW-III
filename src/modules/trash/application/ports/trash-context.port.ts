@@ -1,6 +1,11 @@
-import type { ExplicitDenyRule, PermissionGrant } from '@/modules/authorization';
+import type {
+  AuthorizationPolicyConfig,
+  ExplicitDenyRule,
+  PermissionGrant,
+} from '@/modules/authorization';
 import type {
   CorrelationId,
+  EventActorId,
   IsoDateTime,
   MembershipStatus,
   OrganizationId,
@@ -69,11 +74,32 @@ export interface TrashTaskRestoreResult {
   readonly columnId: string;
 }
 
+export type TrashAuditCategory = 'PROJECT' | 'TASK' | 'FEEDBACK' | 'ORGANIZATION';
+export type TrashAuditResult = 'SUCCESS' | 'DENIED' | 'FAILURE';
+
+export interface TrashAuditEntry {
+  readonly organizationId: OrganizationId;
+  readonly actorId: EventActorId;
+  readonly projectId?: ProjectId;
+  readonly occurredAt: IsoDateTime;
+  readonly category: TrashAuditCategory;
+  readonly eventType: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly before?: Readonly<Record<string, unknown>>;
+  readonly after?: Readonly<Record<string, unknown>>;
+  readonly result: TrashAuditResult;
+  readonly justification?: string;
+  readonly correlationId: CorrelationId;
+}
+
 export interface TrashContextPort {
   getActorProfile(
     organizationId: OrganizationId,
     actorUserId: UserId,
   ): Promise<TrashActorProfileSnapshot | null>;
+  organizationExists(organizationId: OrganizationId): Promise<boolean>;
+  getPolicyConfig(organizationId: OrganizationId): Promise<AuthorizationPolicyConfig>;
   listDeletedItems(organizationId: OrganizationId): Promise<readonly TrashItemCandidateSnapshot[]>;
   findDeletedItem(
     organizationId: OrganizationId,
@@ -108,4 +134,5 @@ export interface TrashContextPort {
     entityType: TrashEntityType,
     entityId: string,
   ): Promise<void>;
+  appendAuditEvent(entry: TrashAuditEntry): Promise<void>;
 }

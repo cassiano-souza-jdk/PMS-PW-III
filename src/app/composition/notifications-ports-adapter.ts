@@ -606,6 +606,7 @@ export function createNotificationsContextAdapter(
         case 'TaskComment':
         case 'Subtask': {
           let targetTaskId: TaskId | undefined;
+          let commentDeletedAt: IsoDateTime | undefined;
           if (resourceType === 'Task') {
             targetTaskId = asTaskId(resourceId, 'resourceId');
           } else if (resourceType === 'TaskComment') {
@@ -614,6 +615,7 @@ export function createNotificationsContextAdapter(
               asTaskCommentId(resourceId, 'resourceId'),
             );
             targetTaskId = comment?.taskId;
+            commentDeletedAt = comment?.deletedAt;
           } else {
             const subtask = await repositories.tasks.subtasks.findById(
               organizationId,
@@ -667,7 +669,9 @@ export function createNotificationsContextAdapter(
               ? { deletedAt: task.deletedAt }
               : project?.deletedAt !== undefined
                 ? { deletedAt: project.deletedAt }
-                : {}),
+                : commentDeletedAt !== undefined
+                  ? { deletedAt: commentDeletedAt }
+                  : {}),
             ...(project?.archivedAt !== undefined ? { archivedAt: project.archivedAt } : {}),
             targetRoute: `/projects/${task.projectId}/tasks/${task.id}`,
           };
@@ -700,6 +704,7 @@ export function createNotificationsContextAdapter(
             resourceType,
             resourceId,
             requiredPermission: PERMISSION_CODES.IMPEDIMENT_VIEW,
+            additionalRequiredPermissions: [PERMISSION_CODES.TASK_VIEW],
             projectId: impediment.projectId,
             ...(project?.teamId !== undefined ? { teamId: project.teamId } : {}),
             ...(project?.ownerUserId !== undefined ? { ownerUserId: project.ownerUserId } : {}),

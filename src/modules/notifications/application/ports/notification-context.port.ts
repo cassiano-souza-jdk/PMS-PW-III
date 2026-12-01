@@ -57,6 +57,7 @@ export interface NotificationTargetResourceSnapshot {
   readonly resourceType: string;
   readonly resourceId: string;
   readonly requiredPermission: PermissionCode;
+  readonly additionalRequiredPermissions?: readonly PermissionCode[];
   readonly projectId?: ProjectId;
   readonly teamId?: TeamId;
   readonly taskId?: TaskId;

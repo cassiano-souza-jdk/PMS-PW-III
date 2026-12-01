@@ -14,6 +14,9 @@ export {
 
 export type {
   TrashActorProfileSnapshot,
+  TrashAuditCategory,
+  TrashAuditEntry,
+  TrashAuditResult,
   TrashContextPort,
   TrashItemCandidateSnapshot,
   TrashPurgePreconditionSnapshot,
@@ -21,3 +24,11 @@ export type {
   TrashTaskRestoreInput,
   TrashTaskRestoreResult,
 } from './application/ports/trash-context.port';
+export {
+  TrashService,
+  type PurgeTrashItemInput,
+  type PurgeTrashItemResult,
+  type RestoreTrashItemInput,
+  type RestoreTrashItemResult,
+  type TrashServiceDependencies,
+} from './application/services/trash-service';

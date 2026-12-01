@@ -10,6 +10,20 @@ export {
 } from './notifications-ports-adapter';
 export { createSearchContextAdapter, type SearchPortsAdapterOptions } from './search-ports-adapter';
 export {
+  createBackupsPortsAdapter,
+  type BackupsPortsAdapterOptions,
+} from './backups-ports-adapter';
+export { createTrashPortsAdapter, type TrashPortsAdapterOptions } from './trash-ports-adapter';
+export {
+  createSettingsPortsAdapter,
+  type SettingsPortsAdapterOptions,
+} from './settings-ports-adapter';
+export {
+  createOnboardingPortsAdapter,
+  type OnboardingPortsAdapterOptions,
+} from './onboarding-ports-adapter';
+export { createHelpPortsAdapter } from './help-ports-adapter';
+export {
   createAppContainer,
   type AppCompositionContainer,
   type AppServicesRegistry,

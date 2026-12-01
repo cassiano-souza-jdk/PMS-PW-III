@@ -8,6 +8,7 @@ import {
 import { ValidationError } from '@/shared/errors';
 import {
   MEMBERSHIP_STATUSES,
+  ORGANIZATION_ROLES,
   PRIORITIES,
   asEntityId,
   asIsoDateTime,
@@ -735,23 +736,40 @@ export class NotificationService {
       });
     }
 
+    if (
+      target.resourceType === 'FeedbackInternalNote' &&
+      target.createdBy === validatedActorId &&
+      actor.organizationMembership?.role !== ORGANIZATION_ROLES.ADMIN
+    ) {
+      return Object.freeze({
+        notificationId: notification.id,
+        allowed: false,
+        reason: 'DENIED_OUT_OF_SCOPE',
+        resourceType: notification.resourceType,
+        resourceId: notification.resourceId,
+        readAt,
+      });
+    }
+
+    const resourcePayload = {
+      exists: true,
+      organizationId: target.organizationId ?? validatedOrgId,
+      ...(target.projectId !== undefined ? { projectId: target.projectId } : {}),
+      ...(target.teamId !== undefined ? { teamId: target.teamId } : {}),
+      ...(target.taskId !== undefined ? { taskId: target.taskId } : {}),
+      ...(target.subtaskId !== undefined ? { subtaskId: target.subtaskId } : {}),
+      ...(target.feedbackId !== undefined ? { feedbackId: target.feedbackId } : {}),
+      ...(target.createdBy !== undefined ? { createdBy: target.createdBy } : {}),
+      ...(target.ownerUserId !== undefined ? { ownerUserId: target.ownerUserId } : {}),
+      ...(target.assigneeId !== undefined ? { assigneeId: target.assigneeId } : {}),
+      ...(target.participantIds !== undefined ? { participantIds: target.participantIds } : {}),
+      ...(target.archivedAt !== undefined ? { archivedAt: target.archivedAt } : {}),
+    };
+
     const decision = evaluateAuthorization({
       actor,
       action: target.requiredPermission,
-      resource: {
-        exists: true,
-        organizationId: target.organizationId ?? validatedOrgId,
-        ...(target.projectId !== undefined ? { projectId: target.projectId } : {}),
-        ...(target.teamId !== undefined ? { teamId: target.teamId } : {}),
-        ...(target.taskId !== undefined ? { taskId: target.taskId } : {}),
-        ...(target.subtaskId !== undefined ? { subtaskId: target.subtaskId } : {}),
-        ...(target.feedbackId !== undefined ? { feedbackId: target.feedbackId } : {}),
-        ...(target.createdBy !== undefined ? { createdBy: target.createdBy } : {}),
-        ...(target.ownerUserId !== undefined ? { ownerUserId: target.ownerUserId } : {}),
-        ...(target.assigneeId !== undefined ? { assigneeId: target.assigneeId } : {}),
-        ...(target.participantIds !== undefined ? { participantIds: target.participantIds } : {}),
-        ...(target.archivedAt !== undefined ? { archivedAt: target.archivedAt } : {}),
-      },
+      resource: resourcePayload,
       context: { now },
     });
 
@@ -764,6 +782,27 @@ export class NotificationService {
         resourceId: notification.resourceId,
         readAt,
       });
+    }
+
+    if (target.additionalRequiredPermissions !== undefined) {
+      for (const extraPermission of target.additionalRequiredPermissions) {
+        const extraDecision = evaluateAuthorization({
+          actor,
+          action: extraPermission,
+          resource: resourcePayload,
+          context: { now },
+        });
+        if (!extraDecision.allowed) {
+          return Object.freeze({
+            notificationId: notification.id,
+            allowed: false,
+            reason: extraDecision.reasonCode,
+            resourceType: notification.resourceType,
+            resourceId: notification.resourceId,
+            readAt,
+          });
+        }
+      }
     }
 
     return Object.freeze({

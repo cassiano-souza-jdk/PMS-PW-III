@@ -14,6 +14,9 @@ export {
 export type { BackupRepositoryPort } from './application/ports/backup-repository.port';
 export type {
   BackupActorProfileSnapshot,
+  BackupAuditCategory,
+  BackupAuditEntry,
+  BackupAuditResult,
   BackupContextPort,
   BackupDemoBaselineRestoreInput,
   BackupMaintenanceAction,
@@ -22,3 +25,16 @@ export type {
   BackupOrganizationMetadataSnapshot,
   BackupOrganizationSnapshot,
 } from './application/ports/backup-context.port';
+export {
+  BackupService,
+  type BackupDemoRestoreResult,
+  type BackupImportResult,
+  type BackupPreviewInput,
+  type BackupPreviewResult,
+  type BackupRestoreResult,
+  type BackupServiceDependencies,
+  type CreateBackupInput,
+  type ImportOrganizationDataInput,
+  type RestoreBackupInput,
+  type RestoreDemoOrganizationInput,
+} from './application/services/backup-service';
