@@ -12,6 +12,8 @@ import {
 } from '@/shared/kernel';
 import {
   appendImmutableEntity,
+  deleteManyOrganizationScopedByIds,
+  deleteOrganizationScopedById,
   filterSoftDeleted,
   findOrganizationScopedById,
   saveOrganizationScopedEntity,
@@ -327,6 +329,31 @@ export class DexieFeedbackCategoryRepository implements FeedbackCategoryReposito
     });
 
     await appendImmutableEntity(this.versionTable, version, 'FeedbackCategoryVersion');
+  }
+
+  async deleteCategory(
+    organizationId: OrganizationId,
+    categoryId: FeedbackCategoryId,
+  ): Promise<void> {
+    await deleteOrganizationScopedById(
+      this.categoryTable,
+      organizationId,
+      categoryId,
+      'FeedbackCategory',
+    );
+  }
+
+  async deleteVersionsByCategory(
+    organizationId: OrganizationId,
+    categoryId: FeedbackCategoryId,
+  ): Promise<number> {
+    const versions = await this.listVersions(organizationId, categoryId);
+    return deleteManyOrganizationScopedByIds(
+      this.versionTable,
+      organizationId,
+      versions.map((version) => version.id),
+      'FeedbackCategoryVersion',
+    );
   }
 }
 
@@ -773,6 +800,31 @@ export class DexieFeedbackContestReasonRepository implements FeedbackContestReas
     });
 
     await appendImmutableEntity(this.versionTable, version, 'FeedbackContestReasonVersion');
+  }
+
+  async deleteReason(
+    organizationId: OrganizationId,
+    reasonId: FeedbackContestReasonId,
+  ): Promise<void> {
+    await deleteOrganizationScopedById(
+      this.reasonTable,
+      organizationId,
+      reasonId,
+      'FeedbackContestReason',
+    );
+  }
+
+  async deleteVersionsByReason(
+    organizationId: OrganizationId,
+    reasonId: FeedbackContestReasonId,
+  ): Promise<number> {
+    const versions = await this.listVersions(organizationId, reasonId);
+    return deleteManyOrganizationScopedByIds(
+      this.versionTable,
+      organizationId,
+      versions.map((version) => version.id),
+      'FeedbackContestReasonVersion',
+    );
   }
 }
 

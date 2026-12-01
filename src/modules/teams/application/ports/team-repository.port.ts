@@ -8,6 +8,7 @@ export interface TeamRepositoryPort {
     options?: { readonly includeArchived?: boolean; readonly includeDeleted?: boolean },
   ): Promise<readonly Team[]>;
   save(team: Team): Promise<void>;
+  delete(organizationId: OrganizationId, teamId: TeamId): Promise<void>;
 }
 
 export interface TeamMemberRepositoryPort {
@@ -19,4 +20,5 @@ export interface TeamMemberRepositoryPort {
   listByTeam(organizationId: OrganizationId, teamId: TeamId): Promise<readonly TeamMember[]>;
   listByUser(organizationId: OrganizationId, userId: UserId): Promise<readonly TeamMember[]>;
   save(member: TeamMember): Promise<void>;
+  deleteByTeam(organizationId: OrganizationId, teamId: TeamId): Promise<number>;
 }

@@ -35,6 +35,7 @@ export { DexieAttachmentBlobStore } from './dexie-attachment-blob-store';
 
 export {
   appendImmutableEntity,
+  deleteManyOrganizationScopedByIds,
   deleteOrganizationScopedById,
   filterSoftDeleted,
   findOrganizationScopedById,

@@ -159,3 +159,5 @@ export {
   type PdfTabularDocumentInput,
   type PdfTabularSection,
 } from './pdf-tabular';
+
+export { computeSha256Hex, computeSha256PureHex } from './sha256';

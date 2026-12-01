@@ -79,6 +79,11 @@ export interface FeedbackCategoryRepositoryPort {
   ): Promise<readonly FeedbackCategoryVersion[]>;
   saveCategory(category: FeedbackCategory): Promise<void>;
   saveVersion(version: FeedbackCategoryVersion): Promise<void>;
+  deleteCategory(organizationId: OrganizationId, categoryId: FeedbackCategoryId): Promise<void>;
+  deleteVersionsByCategory(
+    organizationId: OrganizationId,
+    categoryId: FeedbackCategoryId,
+  ): Promise<number>;
 }
 
 export interface FeedbackMessageRepositoryPort {
@@ -168,6 +173,11 @@ export interface FeedbackContestReasonRepositoryPort {
   ): Promise<readonly FeedbackContestReasonVersion[]>;
   saveReason(reason: FeedbackContestReason): Promise<void>;
   saveVersion(version: FeedbackContestReasonVersion): Promise<void>;
+  deleteReason(organizationId: OrganizationId, reasonId: FeedbackContestReasonId): Promise<void>;
+  deleteVersionsByReason(
+    organizationId: OrganizationId,
+    reasonId: FeedbackContestReasonId,
+  ): Promise<number>;
 }
 
 export interface FeedbackSlaSnapshotRepositoryPort {

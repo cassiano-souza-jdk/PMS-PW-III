@@ -6,6 +6,7 @@ import {
   type ProjectId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
   deleteOrganizationScopedById,
   findOrganizationScopedById,
   saveManyOrganizationScopedEntities,
@@ -51,6 +52,10 @@ export class DexieProjectBoardRepository implements ProjectBoardRepositoryPort {
 
   async save(board: ProjectBoard): Promise<void> {
     await saveOrganizationScopedEntity(this.table, board, 'ProjectBoard');
+  }
+
+  async delete(organizationId: OrganizationId, boardId: BoardId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, boardId, 'ProjectBoard');
   }
 }
 
@@ -102,5 +107,20 @@ export class DexieBoardColumnRepository implements BoardColumnRepositoryPort {
 
   async delete(organizationId: OrganizationId, columnId: BoardColumnId): Promise<void> {
     await deleteOrganizationScopedById(this.table, organizationId, columnId, 'BoardColumn');
+  }
+
+  async deleteByBoard(organizationId: OrganizationId, boardId: BoardId): Promise<number> {
+    return withPersistenceErrorHandling('BoardColumn.deleteByBoard', async () => {
+      const records = await this.table
+        .where('[organizationId+boardId]')
+        .equals([organizationId, boardId])
+        .toArray();
+      return deleteManyOrganizationScopedByIds(
+        this.table,
+        organizationId,
+        records.map((column) => column.id),
+        'BoardColumn',
+      );
+    });
   }
 }

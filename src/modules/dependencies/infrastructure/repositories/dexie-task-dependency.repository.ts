@@ -6,6 +6,7 @@ import {
   type TaskId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
   deleteOrganizationScopedById,
   findOrganizationScopedById,
   saveOrganizationScopedEntity,
@@ -102,5 +103,25 @@ export class DexieTaskDependencyRepository implements TaskDependencyRepositoryPo
 
   async delete(organizationId: OrganizationId, dependencyId: TaskDependencyId): Promise<void> {
     await deleteOrganizationScopedById(this.table, organizationId, dependencyId, 'TaskDependency');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((dep) => dep.id),
+      'TaskDependency',
+    );
+  }
+
+  async deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number> {
+    const records = await this.listByProject(organizationId, projectId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((dep) => dep.id),
+      'TaskDependency',
+    );
   }
 }

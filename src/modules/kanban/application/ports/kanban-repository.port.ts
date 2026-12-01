@@ -8,6 +8,7 @@ export interface ProjectBoardRepositoryPort {
     projectId: ProjectId,
   ): Promise<ProjectBoard | null>;
   save(board: ProjectBoard): Promise<void>;
+  delete(organizationId: OrganizationId, boardId: BoardId): Promise<void>;
 }
 
 export interface BoardColumnRepositoryPort {
@@ -20,4 +21,5 @@ export interface BoardColumnRepositoryPort {
   save(column: BoardColumn): Promise<void>;
   saveMany(organizationId: OrganizationId, columns: readonly BoardColumn[]): Promise<void>;
   delete(organizationId: OrganizationId, columnId: BoardColumnId): Promise<void>;
+  deleteByBoard(organizationId: OrganizationId, boardId: BoardId): Promise<number>;
 }

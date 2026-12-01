@@ -7,6 +7,8 @@ import {
   type TaskId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
+  deleteOrganizationScopedById,
   findOrganizationScopedById,
   saveOrganizationScopedEntity,
   withPersistenceErrorHandling,
@@ -82,5 +84,29 @@ export class DexieImpedimentRepository implements ImpedimentRepositoryPort {
 
   async save(impediment: Impediment): Promise<void> {
     await saveOrganizationScopedEntity(this.table, impediment, 'Impediment');
+  }
+
+  async delete(organizationId: OrganizationId, impedimentId: ImpedimentId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, impedimentId, 'Impediment');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'Impediment',
+    );
+  }
+
+  async deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number> {
+    const records = await this.listByProject(organizationId, projectId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'Impediment',
+    );
   }
 }

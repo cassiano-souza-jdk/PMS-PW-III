@@ -5,6 +5,8 @@ import {
   type ProjectId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
+  deleteOrganizationScopedById,
   findOrganizationScopedById,
   saveManyOrganizationScopedEntities,
   saveOrganizationScopedEntity,
@@ -128,5 +130,31 @@ export class DexieBottleneckAlertRepository implements BottleneckAlertRepository
     alerts: readonly BottleneckAlert[],
   ): Promise<void> {
     await saveManyOrganizationScopedEntities(this.table, organizationId, alerts, 'BottleneckAlert');
+  }
+
+  async delete(organizationId: OrganizationId, alertId: BottleneckAlertId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, alertId, 'BottleneckAlert');
+  }
+
+  async deleteByIds(
+    organizationId: OrganizationId,
+    alertIds: readonly BottleneckAlertId[],
+  ): Promise<number> {
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      alertIds,
+      'BottleneckAlert',
+    );
+  }
+
+  async deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number> {
+    const records = await this.listByOrganization(organizationId, { projectId });
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((alert) => alert.id),
+      'BottleneckAlert',
+    );
   }
 }

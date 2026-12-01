@@ -10,4 +10,7 @@ export interface ImpedimentRepositoryPort {
   ): Promise<readonly Impediment[]>;
   listOpenByOrganization(organizationId: OrganizationId): Promise<readonly Impediment[]>;
   save(impediment: Impediment): Promise<void>;
+  delete(organizationId: OrganizationId, impedimentId: ImpedimentId): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
+  deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number>;
 }
