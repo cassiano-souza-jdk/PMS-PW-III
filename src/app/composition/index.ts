@@ -24,6 +24,13 @@ export {
 } from './onboarding-ports-adapter';
 export { createHelpPortsAdapter } from './help-ports-adapter';
 export {
+  createCompositeMonitoringLogSink,
+  createMonitoringPortsAdapter,
+  type CompositeMonitoringLogSink,
+  type CreateCompositeMonitoringLogSinkOptions,
+  type MonitoringPortsAdapterOptions,
+} from './monitoring-ports-adapter';
+export {
   createAppContainer,
   type AppCompositionContainer,
   type AppServicesRegistry,

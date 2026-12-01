@@ -78,6 +78,12 @@ import {
   type MoveCardInput,
   type UpdateColumnInput,
 } from '@/modules/kanban';
+import { MonitoringService, type TechnicalLogRepositoryPort } from '@/modules/monitoring';
+import {
+  createMonitoringDatabase,
+  type MonitoringDatabase,
+} from '@/modules/monitoring/infrastructure/persistence/monitoring-database';
+import { DexieTechnicalLogRepository } from '@/modules/monitoring/infrastructure/repositories/dexie-technical-log.repository';
 import { NotificationService } from '@/modules/notifications';
 import { OnboardingService } from '@/modules/onboarding';
 import {
@@ -186,10 +192,12 @@ import {
 } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
 import { createHelpPortsAdapter } from './help-ports-adapter';
+import { createMonitoringPortsAdapter } from './monitoring-ports-adapter';
 import { createNotificationsContextAdapter } from './notifications-ports-adapter';
 import { createOnboardingPortsAdapter } from './onboarding-ports-adapter';
 import { createPhase11MswHandlers } from './phase11-msw-handlers';
 import { createPhase12MswHandlers } from './phase12-msw-handlers';
+import { createPhase13MswHandlers } from './phase13-msw-handlers';
 import {
   createProjectBoardInitializerAdapter,
   createProjectTeamLookupAdapter,
@@ -210,6 +218,8 @@ import {
 
 export interface MswCompositionDependencies {
   readonly db?: PmsDatabase;
+  readonly monitoringDb?: MonitoringDatabase;
+  readonly technicalLogRepository?: TechnicalLogRepositoryPort;
   readonly repositories: AppRepositoriesRegistry;
   readonly transactionPort: TransactionPort;
   readonly eventBus: DomainEventPublisherPort;
@@ -838,6 +848,21 @@ function resolveMswServices(deps: MswCompositionDependencies): AppServicesRegist
       context: createHelpPortsAdapter(deps.repositories),
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     }),
+    monitoring: (() => {
+      const resolvedMonitoringDb = deps.monitoringDb ?? createMonitoringDatabase();
+      const technicalLogs =
+        deps.technicalLogRepository ?? new DexieTechnicalLogRepository(resolvedMonitoringDb);
+      return new MonitoringService({
+        technicalLogs,
+        context: createMonitoringPortsAdapter({
+          repositories: deps.repositories,
+          ...(deps.now !== undefined ? { now: deps.now } : {}),
+          ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+        }),
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+        ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+      });
+    })(),
     authorization: new AuthorizationManagementService({
       permissionGrants: deps.repositories.authorization.permissionGrants,
       explicitDenyRules: deps.repositories.authorization.explicitDenyRules,
@@ -4446,6 +4471,13 @@ export function createMswHandlers(deps: MswCompositionDependencies): readonly Ht
     }),
 
     ...createPhase12MswHandlers({
+      services,
+      withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
+      requireActorUserId,
+      buildSuccessResponse,
+    }),
+
+    ...createPhase13MswHandlers({
       services,
       withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
       requireActorUserId,

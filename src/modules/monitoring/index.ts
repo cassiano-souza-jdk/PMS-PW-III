@@ -31,8 +31,18 @@ export {
 
 export type {
   MonitoringActorProfileSnapshot,
+  MonitoringAuditEntry,
   MonitoringContextPort,
   MonitoringRuntimeEnvironmentSnapshot,
 } from './application/ports/monitoring-context.port';
 
 export type { TechnicalLogRepositoryPort } from './application/ports/monitoring-repository.port';
+
+export {
+  MonitoringService,
+  type ExportDiagnosticsInput,
+  type MonitoringServiceDependencies,
+  type PurgeMonitoringLogsInput,
+  type PurgeMonitoringLogsResult,
+  type RecordTechnicalLogInput,
+} from './application/services/monitoring-service';

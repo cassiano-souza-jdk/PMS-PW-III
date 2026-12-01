@@ -1,5 +1,8 @@
 import type { ExplicitDenyRule, PermissionGrant } from '@/modules/authorization';
 import type {
+  CorrelationId,
+  EventActorId,
+  IsoDateTime,
   MembershipStatus,
   OrganizationId,
   OrganizationRole,
@@ -36,6 +39,21 @@ export interface MonitoringRuntimeEnvironmentSnapshot {
   readonly storageEstimate: MonitoringStorageEstimate;
 }
 
+export interface MonitoringAuditEntry {
+  readonly organizationId: OrganizationId;
+  readonly actorId: EventActorId;
+  readonly occurredAt: IsoDateTime;
+  readonly category: 'ORGANIZATION' | 'EXPORT' | 'SYSTEM';
+  readonly eventType: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly before?: Readonly<Record<string, unknown>>;
+  readonly after?: Readonly<Record<string, unknown>>;
+  readonly result: 'SUCCESS' | 'DENIED' | 'FAILURE';
+  readonly justification?: string;
+  readonly correlationId: CorrelationId;
+}
+
 /**
  * Anti-cycle context port for Monitoring & Local Diagnostics (ADR-0017 DN-03, DN-04 & DN-06).
  *
@@ -49,4 +67,5 @@ export interface MonitoringContextPort {
   ): Promise<MonitoringActorProfileSnapshot | null>;
   organizationExists(organizationId: OrganizationId): Promise<boolean>;
   getRuntimeEnvironment(): Promise<MonitoringRuntimeEnvironmentSnapshot>;
+  appendAuditEvent?(entry: MonitoringAuditEntry): Promise<void>;
 }
