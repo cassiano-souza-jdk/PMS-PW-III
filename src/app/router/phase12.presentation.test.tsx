@@ -378,14 +378,20 @@ describe('Phase 12 — Backups, Demo Maintenance, Trash, Unified Settings, Onboa
       name: ptBRMessages['trash.purgeModal.title'],
     });
     expect(await axe(container)).toHaveNoViolations();
+    const confirmPurgeBtn = within(purgeModal).getByRole('button', {
+      name: ptBRMessages['trash.purgeModal.confirmAction'],
+    });
+    expect(confirmPurgeBtn).toBeDisabled();
     await user.click(
       within(purgeModal).getByLabelText(ptBRMessages['trash.purgeModal.checkboxLabel']),
     );
-    await user.click(
-      within(purgeModal).getByRole('button', {
-        name: ptBRMessages['trash.purgeModal.confirmAction'],
-      }),
+    expect(confirmPurgeBtn).toBeDisabled();
+    await user.type(
+      within(purgeModal).getByPlaceholderText(ptBRMessages['trash.purgeModal.phrasePlaceholder']),
+      ptBRMessages['trash.purgeModal.phraseExpected'],
     );
+    expect(confirmPurgeBtn).toBeEnabled();
+    await user.click(confirmPurgeBtn);
     expect(
       (await screen.findAllByText(/Item "Equipe Purgável Lixeira" excluído definitivamente/i))
         .length,

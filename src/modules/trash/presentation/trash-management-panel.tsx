@@ -71,6 +71,7 @@ export function TrashManagementPanel({
   canAttemptRestoreByKey,
   canAttemptPurgeByKey,
   itemErrorByKey,
+  requiresReinforcedConfirmation,
   isLoading,
   busyItemKey,
   busyAction,
@@ -93,10 +94,14 @@ export function TrashManagementPanel({
   const purgeModalTitleId = useId();
   const purgeModalDescriptionId = useId();
   const purgeCheckboxId = useId();
+  const purgePhraseId = useId();
+  const purgePhraseHintId = useId();
+  const purgePhraseErrorId = useId();
   const purgeReasonId = useId();
 
   const [purgeTarget, setPurgeTarget] = useState<TrashItemSummary | null>(null);
   const [purgeConfirmed, setPurgeConfirmed] = useState<boolean>(false);
+  const [purgeTypedPhrase, setPurgeTypedPhrase] = useState<string>('');
   const [purgeReason, setPurgeReason] = useState<string>('');
 
   useEffect(() => {
@@ -107,9 +112,16 @@ export function TrashManagementPanel({
 
   const roleLabel = intl.formatMessage({ id: TRASH_ROLE_LABEL_IDS[scopeBanner.actorRole] });
   const isRestricted = scopeBanner.scope === TRASH_VIEW_SCOPES.RESTRICTED;
+  const expectedPhrase = intl.formatMessage({ id: 'trash.purgeModal.phraseExpected' });
+  const isPurgePhraseValid =
+    !requiresReinforcedConfirmation ||
+    purgeTypedPhrase.trim().toUpperCase() === expectedPhrase.trim().toUpperCase();
+  const showPurgePhraseError =
+    requiresReinforcedConfirmation && purgeTypedPhrase.trim().length > 0 && !isPurgePhraseValid;
 
   const openPurgeModal = (item: TrashItemSummary) => {
     setPurgeConfirmed(false);
+    setPurgeTypedPhrase('');
     setPurgeReason('');
     setPurgeTarget(item);
   };
@@ -122,7 +134,7 @@ export function TrashManagementPanel({
   };
 
   const handleConfirmPurge = async () => {
-    if (purgeTarget === null || !purgeConfirmed || busyAction === 'purge') {
+    if (purgeTarget === null || !purgeConfirmed || !isPurgePhraseValid || busyAction === 'purge') {
       return;
     }
     const trimmed = purgeReason.trim();
@@ -483,6 +495,51 @@ export function TrashManagementPanel({
             <span>{intl.formatMessage({ id: 'trash.purgeModal.checkboxLabel' })}</span>
           </label>
 
+          {requiresReinforcedConfirmation ? (
+            <div className="space-y-1.5">
+              <Label htmlFor={purgePhraseId} required>
+                {intl.formatMessage(
+                  { id: 'trash.purgeModal.phraseLabel' },
+                  { phrase: expectedPhrase },
+                )}
+              </Label>
+              <Input
+                id={purgePhraseId}
+                type="text"
+                value={purgeTypedPhrase}
+                disabled={busyAction === 'purge'}
+                aria-invalid={showPurgePhraseError}
+                aria-describedby={
+                  showPurgePhraseError
+                    ? `${purgePhraseHintId} ${purgePhraseErrorId}`
+                    : purgePhraseHintId
+                }
+                onChange={(event) => setPurgeTypedPhrase(event.target.value)}
+                placeholder={intl.formatMessage({
+                  id: 'trash.purgeModal.phrasePlaceholder',
+                })}
+              />
+              <p id={purgePhraseHintId} className="text-xs text-muted-foreground">
+                {intl.formatMessage(
+                  { id: 'trash.purgeModal.phraseHint' },
+                  { phrase: expectedPhrase },
+                )}
+              </p>
+              {showPurgePhraseError ? (
+                <p
+                  id={purgePhraseErrorId}
+                  role="alert"
+                  className="text-xs font-medium text-destructive"
+                >
+                  {intl.formatMessage(
+                    { id: 'trash.purgeModal.phraseMismatchError' },
+                    { phrase: expectedPhrase },
+                  )}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="space-y-1.5">
             <Label htmlFor={purgeReasonId}>
               {intl.formatMessage({ id: 'trash.purgeModal.reasonLabel' })}
@@ -511,7 +568,7 @@ export function TrashManagementPanel({
             <Button
               type="button"
               variant="destructive"
-              disabled={!purgeConfirmed || busyAction === 'purge'}
+              disabled={!purgeConfirmed || !isPurgePhraseValid || busyAction === 'purge'}
               onClick={() => void handleConfirmPurge()}
               className="min-h-[44px]"
             >

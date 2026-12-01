@@ -698,13 +698,13 @@ export function AppShell() {
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/demo"
-                className="inline-flex min-h-[40px] items-center rounded-md border border-amber-900 bg-amber-200 px-3 py-1.5 text-xs font-semibold text-slate-950 underline-offset-4 hover:bg-amber-300 hover:underline dark:border-amber-300 dark:bg-amber-900 dark:text-amber-50 dark:hover:bg-amber-800"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-amber-900 bg-amber-200 px-3 py-1.5 text-xs font-semibold text-slate-950 underline-offset-4 hover:bg-amber-300 hover:underline dark:border-amber-300 dark:bg-amber-900 dark:text-amber-50 dark:hover:bg-amber-800"
               >
                 {intl.formatMessage({ id: 'demoBanner.switchProfile' })}
               </Link>
               <Link
                 to="/organizations"
-                className="inline-flex min-h-[40px] items-center rounded-md border border-amber-900/60 bg-background/90 px-3 py-1.5 text-xs font-semibold text-foreground underline-offset-4 hover:bg-background hover:underline dark:border-amber-300/60 dark:bg-amber-900/50 dark:text-amber-50 dark:hover:bg-amber-900"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-amber-900/60 bg-background/90 px-3 py-1.5 text-xs font-semibold text-foreground underline-offset-4 hover:bg-background hover:underline dark:border-amber-300/60 dark:bg-amber-900/50 dark:text-amber-50 dark:hover:bg-amber-900"
               >
                 {intl.formatMessage({ id: 'demoBanner.manageOrganizations' })}
               </Link>
@@ -1177,7 +1177,12 @@ export function AppShell() {
                   </div>
                 ) : null}
 
-                <Button size="sm" variant="outline" onClick={handleLogout} className="gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleLogout}
+                  className="min-h-[44px] gap-1.5"
+                >
                   <IconLogout className="h-4 w-4" aria-hidden="true" />
                   <span>{intl.formatMessage({ id: 'nav.logout' })}</span>
                 </Button>
@@ -1201,7 +1206,7 @@ export function AppShell() {
                     variant={isSelected ? 'default' : 'ghost'}
                     aria-pressed={isSelected}
                     onClick={() => setTheme(option.value)}
-                    className="gap-1.5"
+                    className="min-h-[44px] gap-1.5"
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                     <span>{label}</span>

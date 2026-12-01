@@ -2699,6 +2699,7 @@ export const ptBRMessages = {
   'monitoring.diagnostics.title': 'Resumo diagnóstico do ambiente local',
   'monitoring.diagnostics.refreshAction': 'Atualizar diagnóstico',
   'monitoring.diagnostics.refreshing': 'Atualizando...',
+  'monitoring.diagnostics.refreshSuccess': 'Diagnóstico local atualizado com sucesso.',
   'monitoring.diagnostics.appVersionLabel': 'Versão do aplicativo',
   'monitoring.diagnostics.environmentLabel': 'Ambiente',
   'monitoring.diagnostics.databaseLabel': 'Banco de monitoramento',
@@ -2780,6 +2781,17 @@ export const ptBRMessages = {
   'monitoring.actions.exporting': 'Gerando JSON redigido...',
   'monitoring.actions.exportSuccess':
     'Diagnóstico "{fileName}" exportado com {count} log(s) redigido(s).',
+  'monitoring.purgeModal.title': 'Confirmar expurgo de logs técnicos',
+  'monitoring.purgeModal.description':
+    'Remove registros técnicos expirados (retenção de 30 dias) e, opcionalmente, os logs do escopo selecionado.',
+  'monitoring.purgeModal.expiredOnlyNotice':
+    'Logs expirados (> 30 dias) serão removidos automaticamente em toda a base técnica.',
+  'monitoring.purgeModal.purgeOrganizationScopeLabel':
+    'Expurgar também todos os logs da organização ativa',
+  'monitoring.purgeModal.includeGlobalScopeLabel':
+    'Expurgar também logs globais pré-login (__GLOBAL__)',
+  'monitoring.purgeModal.confirmAction': 'Confirmar expurgo',
+  'monitoring.purgeModal.cancelAction': 'Cancelar',
 
   'validation.required': 'Este campo é obrigatório.',
   'validation.emailInvalid': 'Informe um endereço de e-mail válido.',

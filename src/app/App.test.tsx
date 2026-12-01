@@ -179,6 +179,9 @@ describe('App foundation shell, routing, theme and accessibility', () => {
     expect(systemButton).toHaveAttribute('aria-pressed', 'true');
     expect(lightButton).toHaveAttribute('aria-pressed', 'false');
     expect(darkButton).toHaveAttribute('aria-pressed', 'false');
+    expect(lightButton).toHaveClass('min-h-[44px]');
+    expect(darkButton).toHaveClass('min-h-[44px]');
+    expect(systemButton).toHaveClass('min-h-[44px]');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
 
     await user.click(darkButton);
@@ -660,6 +663,21 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       });
       expect(monitoringLink).toHaveAttribute('href', '/monitoring');
       expect(monitoringLink).toHaveClass('min-h-[44px]');
+
+      const logoutButton = screen.getByRole('button', { name: ptBRMessages['nav.logout'] });
+      expect(logoutButton).toHaveClass('min-h-[44px]');
+
+      const demoBanner = screen.getByRole('region', {
+        name: ptBRMessages['demoBanner.regionLabel'],
+      });
+      expect(
+        within(demoBanner).getByRole('link', { name: ptBRMessages['demoBanner.switchProfile'] }),
+      ).toHaveClass('min-h-[44px]');
+      expect(
+        within(demoBanner).getByRole('link', {
+          name: ptBRMessages['demoBanner.manageOrganizations'],
+        }),
+      ).toHaveClass('min-h-[44px]');
 
       const onboardingBanner = await screen.findByRole('region', {
         name: ptBRMessages['onboardingBanner.regionLabel'],
