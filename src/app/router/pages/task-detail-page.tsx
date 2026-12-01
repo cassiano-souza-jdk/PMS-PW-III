@@ -3,7 +3,11 @@ import { useIntl } from 'react-intl';
 import { useParams } from 'react-router';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type {
   AddTaskDependencyInput,
   TaskDependencyId,
@@ -23,11 +27,7 @@ import { TaskImpedimentsPanel } from '@/modules/impediments/presentation';
 import type { ProjectBoardView } from '@/modules/kanban';
 import type { OrganizationMemberDetails } from '@/modules/organizations';
 import type { ProjectDetails } from '@/modules/projects';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
+import type { EffectiveAttachmentLimits } from '@/modules/settings';
 import type {
   AssignSubtaskInput,
   AssignTaskInput,
@@ -47,6 +47,8 @@ import { TaskDetailPanel, type TaskPanelFeedback } from '@/modules/tasks/present
 import { APP_ERROR_CODES, isAppError } from '@/shared/errors';
 import type { MessageId } from '@/shared/i18n';
 import {
+  MAX_ATTACHMENT_SIZE_BYTES,
+  MAX_CONTEXT_ATTACHMENTS_SIZE_BYTES,
   asIsoDateTime,
   asProjectId,
   asTaskId,
@@ -67,6 +69,12 @@ import {
 } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
+const DEFAULT_ATTACHMENT_LIMITS: EffectiveAttachmentLimits = Object.freeze({
+  maxAttachmentSizeBytes: MAX_ATTACHMENT_SIZE_BYTES,
+  maxContextAttachmentsSizeBytes: MAX_CONTEXT_ATTACHMENTS_SIZE_BYTES,
+  maxAttachmentsPerContext: 10,
+});
+
 interface LoadedTaskDetailState {
   readonly contextKey: string | null;
   readonly detail: TaskDetail | null;
@@ -79,7 +87,8 @@ interface LoadedTaskDetailState {
   readonly dependenciesDenied: boolean;
   readonly impediments: readonly Impediment[];
   readonly impedimentsDenied: boolean;
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
+  readonly attachmentLimits: EffectiveAttachmentLimits | null;
   readonly referenceNowIso: IsoDateTime | null;
   readonly referenceNowMs: number;
   readonly errorMessageId: MessageId | null;
@@ -97,7 +106,8 @@ const INITIAL_TASK_DETAIL_STATE: LoadedTaskDetailState = {
   dependenciesDenied: false,
   impediments: [],
   impedimentsDenied: false,
-  settings: null,
+  policyConfig: null,
+  attachmentLimits: null,
   referenceNowIso: null,
   referenceNowMs: 0,
   errorMessageId: null,
@@ -113,7 +123,7 @@ export function TaskDetailPage() {
     readonly projectId: string;
     readonly taskId: string;
   }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can, scopeSummary, refreshPermissions } = usePermission();
@@ -157,7 +167,8 @@ export function TaskDetailPage() {
           dependenciesDenied: false,
           impediments: [],
           impedimentsDenied: false,
-          settings: null,
+          policyConfig: null,
+          attachmentLimits: null,
           referenceNowIso: null,
           referenceNowMs: 0,
           errorMessageId: 'errors.NOT_FOUND',
@@ -175,7 +186,8 @@ export function TaskDetailPage() {
         orgMembers,
         dependencies,
         impediments,
-        persistedSettings,
+        policyConfig,
+        attachmentLimits,
       ] = await Promise.all([
         services.kanban
           .getProjectBoard(actorUserId, targetOrgId, targetProjectId)
@@ -204,15 +216,16 @@ export function TaskDetailPage() {
             }
             return [];
           }),
-        repositories.settings.organizationSettings
-          .findByOrganization(targetOrgId)
-          .catch(() => null),
+        services.settings
+          .getEffectivePolicyConfig(actorUserId, targetOrgId)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
+        services.settings
+          .getEffectiveAttachmentLimits(actorUserId, targetOrgId)
+          .catch(() => DEFAULT_ATTACHMENT_LIMITS),
       ]);
 
       const nowDate = new Date();
       const nowIso = asIsoDateTime(nowDate.toISOString());
-      const effectiveSettings =
-        persistedSettings ?? createDefaultOrganizationSettings(targetOrgId, nowIso);
 
       return {
         detail,
@@ -225,7 +238,8 @@ export function TaskDetailPage() {
         dependenciesDenied,
         impediments,
         impedimentsDenied,
-        settings: effectiveSettings,
+        policyConfig,
+        attachmentLimits,
         referenceNowIso: nowIso,
         referenceNowMs: nowDate.getTime(),
         errorMessageId: null,
@@ -233,12 +247,12 @@ export function TaskDetailPage() {
     },
     [
       canViewOrgMembers,
-      repositories.settings.organizationSettings,
       services.dependencies,
       services.impediments,
       services.kanban,
       services.organizations,
       services.projects,
+      services.settings,
       services.tasks,
     ],
   );
@@ -385,7 +399,8 @@ export function TaskDetailPage() {
   if (
     loadErrorMessageId !== null ||
     detail === null ||
-    state.settings === null ||
+    state.policyConfig === null ||
+    state.attachmentLimits === null ||
     state.referenceNowIso === null
   ) {
     const resolvedErrorId = loadErrorMessageId ?? 'errors.NOT_FOUND';
@@ -406,7 +421,8 @@ export function TaskDetailPage() {
     );
   }
 
-  const policyConfig = toAuthorizationPolicyConfig(state.settings);
+  const policyConfig = state.policyConfig;
+  const attachmentLimits = state.attachmentLimits;
   const {
     permissions,
     canViewDependencies,
@@ -932,12 +948,10 @@ export function TaskDetailPage() {
       projectMembers={projectMembers}
       usersById={usersById}
       permissions={permissions}
-      commentEditWindowMinutes={state.settings.pendingPermissionDefaults.commentEditWindowMinutes}
-      maxAttachmentSizeBytes={state.settings.pendingPermissionDefaults.maxAttachmentSizeBytes}
-      maxContextAttachmentsSizeBytes={
-        state.settings.pendingPermissionDefaults.maxContextAttachmentsSizeBytes
-      }
-      maxAttachmentsPerContext={state.settings.pendingPermissionDefaults.maxAttachmentsPerContext}
+      commentEditWindowMinutes={policyConfig.commentEditWindowMinutes}
+      maxAttachmentSizeBytes={attachmentLimits.maxAttachmentSizeBytes}
+      maxContextAttachmentsSizeBytes={attachmentLimits.maxContextAttachmentsSizeBytes}
+      maxAttachmentsPerContext={attachmentLimits.maxAttachmentsPerContext}
       referenceNowIso={state.referenceNowIso}
       referenceNowMs={state.referenceNowMs}
       dependenciesCount={state.dependencies.length}

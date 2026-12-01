@@ -3,7 +3,11 @@ import { useIntl } from 'react-intl';
 import { useParams } from 'react-router';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type {
   ContestRecommendation,
   FeedbackActorProfile,
@@ -19,16 +23,13 @@ import type {
   FeedbackStatus,
 } from '@/modules/feedback';
 import { FeedbackDetailPanel, type FeedbackPanelFeedback } from '@/modules/feedback/presentation';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
+import type { EffectiveAttachmentLimits } from '@/modules/settings';
 import type { MessageId } from '@/shared/i18n';
 import {
+  MAX_ATTACHMENT_SIZE_BYTES,
+  MAX_CONTEXT_ATTACHMENTS_SIZE_BYTES,
   asEntityId,
   asFeedbackId,
-  asIsoDateTime,
   isUuid,
   type AttachmentId,
   type FeedbackContestId,
@@ -39,13 +40,20 @@ import {
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
+const DEFAULT_ATTACHMENT_LIMITS: EffectiveAttachmentLimits = Object.freeze({
+  maxAttachmentSizeBytes: MAX_ATTACHMENT_SIZE_BYTES,
+  maxContextAttachmentsSizeBytes: MAX_CONTEXT_ATTACHMENTS_SIZE_BYTES,
+  maxAttachmentsPerContext: 10,
+});
+
 interface LoadedFeedbackDetailState {
   readonly contextKey: string | null;
   readonly detail: FeedbackDetail | null;
   readonly categories: readonly FeedbackCategoryWithVersion[];
   readonly contestReasons: readonly FeedbackContestReasonWithVersion[];
   readonly assignableHandlers: readonly FeedbackActorProfile[];
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
+  readonly attachmentLimits: EffectiveAttachmentLimits | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -55,14 +63,15 @@ const INITIAL_DETAIL_STATE: LoadedFeedbackDetailState = {
   categories: [],
   contestReasons: [],
   assignableHandlers: [],
-  settings: null,
+  policyConfig: null,
+  attachmentLimits: null,
   errorMessageId: null,
 };
 
 export function FeedbackDetailPage() {
   const intl = useIntl();
   const { feedbackId: feedbackIdParam } = useParams<{ readonly feedbackId: string }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -92,7 +101,7 @@ export function FeedbackDetailPage() {
       return;
     }
 
-    const [detail, categories, contestReasons, assignableHandlers, persistedSettings] =
+    const [detail, categories, contestReasons, assignableHandlers, policyConfig, attachmentLimits] =
       await Promise.all([
         services.feedback.getFeedbackDetail(user.id, activeOrganization.id, validFeedbackId),
         services.feedback.listFeedbackCategories(user.id, activeOrganization.id).catch(() => []),
@@ -100,9 +109,12 @@ export function FeedbackDetailPage() {
           .listFeedbackContestReasons(user.id, activeOrganization.id)
           .catch(() => []),
         services.feedback.listAssignableHandlers(user.id, activeOrganization.id).catch(() => []),
-        repositories.settings.organizationSettings
-          .findByOrganization(activeOrganization.id)
-          .catch(() => null),
+        services.settings
+          .getEffectivePolicyConfig(user.id, activeOrganization.id)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
+        services.settings
+          .getEffectiveAttachmentLimits(user.id, activeOrganization.id)
+          .catch(() => DEFAULT_ATTACHMENT_LIMITS),
       ]);
 
     setState({
@@ -111,17 +123,11 @@ export function FeedbackDetailPage() {
       categories,
       contestReasons,
       assignableHandlers,
-      settings: persistedSettings,
+      policyConfig,
+      attachmentLimits,
       errorMessageId: null,
     });
-  }, [
-    activeOrganization,
-    contextKey,
-    repositories.settings,
-    services.feedback,
-    user,
-    validFeedbackId,
-  ]);
+  }, [activeOrganization, contextKey, services.feedback, services.settings, user, validFeedbackId]);
 
   useEffect(() => {
     if (
@@ -141,16 +147,25 @@ export function FeedbackDetailPage() {
 
     async function loadInitial() {
       try {
-        const [detail, categories, contestReasons, assignableHandlers, persistedSettings] =
-          await Promise.all([
-            services.feedback.getFeedbackDetail(targetUserId, targetOrgId, targetFeedbackId),
-            services.feedback.listFeedbackCategories(targetUserId, targetOrgId).catch(() => []),
-            services.feedback.listFeedbackContestReasons(targetUserId, targetOrgId).catch(() => []),
-            services.feedback.listAssignableHandlers(targetUserId, targetOrgId).catch(() => []),
-            repositories.settings.organizationSettings
-              .findByOrganization(targetOrgId)
-              .catch(() => null),
-          ]);
+        const [
+          detail,
+          categories,
+          contestReasons,
+          assignableHandlers,
+          policyConfig,
+          attachmentLimits,
+        ] = await Promise.all([
+          services.feedback.getFeedbackDetail(targetUserId, targetOrgId, targetFeedbackId),
+          services.feedback.listFeedbackCategories(targetUserId, targetOrgId).catch(() => []),
+          services.feedback.listFeedbackContestReasons(targetUserId, targetOrgId).catch(() => []),
+          services.feedback.listAssignableHandlers(targetUserId, targetOrgId).catch(() => []),
+          services.settings
+            .getEffectivePolicyConfig(targetUserId, targetOrgId)
+            .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
+          services.settings
+            .getEffectiveAttachmentLimits(targetUserId, targetOrgId)
+            .catch(() => DEFAULT_ATTACHMENT_LIMITS),
+        ]);
 
         if (!isActive) {
           return;
@@ -162,7 +177,8 @@ export function FeedbackDetailPage() {
           categories,
           contestReasons,
           assignableHandlers,
-          settings: persistedSettings,
+          policyConfig,
+          attachmentLimits,
           errorMessageId: null,
         });
       } catch (error) {
@@ -175,7 +191,8 @@ export function FeedbackDetailPage() {
           categories: [],
           contestReasons: [],
           assignableHandlers: [],
-          settings: null,
+          policyConfig: null,
+          attachmentLimits: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -186,14 +203,7 @@ export function FeedbackDetailPage() {
     return () => {
       isActive = false;
     };
-  }, [
-    activeOrganization,
-    contextKey,
-    repositories.settings,
-    services.feedback,
-    user,
-    validFeedbackId,
-  ]);
+  }, [activeOrganization, contextKey, services.feedback, services.settings, user, validFeedbackId]);
 
   const isCurrentContext = contextKey !== null && state.contextKey === contextKey;
   const isInitialLoading = contextKey !== null && !isCurrentContext;
@@ -278,13 +288,8 @@ export function FeedbackDetailPage() {
     );
   }
 
-  const effectiveSettings =
-    state.settings ??
-    createDefaultOrganizationSettings(
-      activeOrganization.id,
-      asIsoDateTime(new Date().toISOString()),
-    );
-  const policyConfig = toAuthorizationPolicyConfig(effectiveSettings);
+  const policyConfig = state.policyConfig ?? DEFAULT_AUTHORIZATION_POLICY_CONFIG;
+  const attachmentLimits = state.attachmentLimits ?? DEFAULT_ATTACHMENT_LIMITS;
 
   const feedbackAbacResource = {
     kind: 'FEEDBACK' as const,
@@ -371,13 +376,9 @@ export function FeedbackDetailPage() {
       canDelegateContest={canDelegateContest}
       canAnalyzeContest={canAnalyzeContest}
       canDecideContest={canDecideContest}
-      maxAttachmentSizeBytes={effectiveSettings.pendingPermissionDefaults.maxAttachmentSizeBytes}
-      maxContextAttachmentsSizeBytes={
-        effectiveSettings.pendingPermissionDefaults.maxContextAttachmentsSizeBytes
-      }
-      maxAttachmentsPerContext={
-        effectiveSettings.pendingPermissionDefaults.maxAttachmentsPerContext
-      }
+      maxAttachmentSizeBytes={attachmentLimits.maxAttachmentSizeBytes}
+      maxContextAttachmentsSizeBytes={attachmentLimits.maxContextAttachmentsSizeBytes}
+      maxAttachmentsPerContext={attachmentLimits.maxAttachmentsPerContext}
       isBusy={isBusy}
       feedback={feedback}
       announcement={announcement}

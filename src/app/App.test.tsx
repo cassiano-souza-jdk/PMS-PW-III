@@ -118,6 +118,21 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.audit'] }),
     ).not.toBeInTheDocument();
     expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.backups'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.trash'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.onboarding'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.help'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: ptBRMessages['onboardingBanner.regionLabel'] }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('button', { name: ptBRMessages['search.trigger.ariaLabel'] }),
     ).not.toBeInTheDocument();
     expect(
@@ -576,6 +591,155 @@ describe('App foundation shell, routing, theme and accessibility', () => {
         }),
       ).toBeInTheDocument();
       expect(await axe(container)).toHaveNoViolations();
+    },
+  );
+
+  it(
+    'renderiza navegação condicional (/backups, /trash, /onboarding, /help) por perfil (ADMIN, MANAGER, MEMBER Default Deny vs habilitado via SettingsService) e banner dispensável de Onboarding com 0 violações vitest-axe',
+    { timeout: 30_000 },
+    async () => {
+      const user = userEvent.setup();
+      const appContainer = await createIsolatedContainer();
+      await appContainer.seedDemoOrganization();
+
+      // 1. ADMIN: vê backups, lixeira, onboarding, ajuda e banner de onboarding dispensável
+      await appContainer.services.auth.enterDemoProfile({ role: 'ADMIN' });
+      const adminRouter = createMemoryRouter(appRoutes, {
+        initialEntries: ['/organizations'],
+      });
+      const adminView = render(<App container={appContainer} router={adminRouter} />);
+
+      const adminNav = await screen.findByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      const backupsLink = await within(adminNav).findByRole('link', {
+        name: ptBRMessages['nav.backups'],
+      });
+      expect(backupsLink).toHaveAttribute('href', '/backups');
+      expect(backupsLink).toHaveClass('min-h-[44px]');
+
+      const trashLink = within(adminNav).getByRole('link', { name: ptBRMessages['nav.trash'] });
+      expect(trashLink).toHaveAttribute('href', '/trash');
+      expect(trashLink).toHaveClass('min-h-[44px]');
+
+      const onboardingLink = within(adminNav).getByRole('link', {
+        name: ptBRMessages['nav.onboarding'],
+      });
+      expect(onboardingLink).toHaveAttribute('href', '/onboarding');
+      expect(onboardingLink).toHaveClass('min-h-[44px]');
+
+      const helpLink = within(adminNav).getByRole('link', { name: ptBRMessages['nav.help'] });
+      expect(helpLink).toHaveAttribute('href', '/help');
+      expect(helpLink).toHaveClass('min-h-[44px]');
+
+      const onboardingBanner = await screen.findByRole('region', {
+        name: ptBRMessages['onboardingBanner.regionLabel'],
+      });
+      const continueLink = within(onboardingBanner).getByRole('link', {
+        name: ptBRMessages['onboardingBanner.openAction'],
+      });
+      expect(continueLink).toHaveAttribute('href', '/onboarding');
+      expect(continueLink).toHaveClass('min-h-[44px]');
+
+      const dismissButton = within(onboardingBanner).getByRole('button', {
+        name: ptBRMessages['onboardingBanner.dismissAction'],
+      });
+      expect(dismissButton).toHaveClass('min-h-[44px]');
+      expect(await axe(adminView.container)).toHaveNoViolations();
+
+      const dismissSpy = vi.spyOn(appContainer.services.onboarding, 'dismissOnboarding');
+      await user.click(dismissButton);
+      await waitFor(() => {
+        expect(dismissSpy).toHaveBeenCalledWith(DEMO_ADMIN_USER_ID, DEMO_ORG_ID);
+        expect(
+          screen.queryByRole('region', { name: ptBRMessages['onboardingBanner.regionLabel'] }),
+        ).not.toBeInTheDocument();
+      });
+
+      adminView.unmount();
+
+      // 2. MANAGER: oculta /backups, exibe /trash (projeto gerido), /onboarding, /help e banner
+      await appContainer.services.auth.enterDemoProfile({ role: 'MANAGER' });
+      const managerRouter = createMemoryRouter(appRoutes, {
+        initialEntries: ['/organizations'],
+      });
+      const managerView = render(<App container={appContainer} router={managerRouter} />);
+
+      const managerNav = await screen.findByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      await within(managerNav).findByRole('link', { name: ptBRMessages['nav.trash'] });
+      expect(
+        within(managerNav).queryByRole('link', { name: ptBRMessages['nav.backups'] }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(managerNav).getByRole('link', { name: ptBRMessages['nav.onboarding'] }),
+      ).toBeInTheDocument();
+      expect(
+        within(managerNav).getByRole('link', { name: ptBRMessages['nav.help'] }),
+      ).toBeInTheDocument();
+
+      const managerBanner = await screen.findByRole('region', {
+        name: ptBRMessages['onboardingBanner.regionLabel'],
+      });
+      expect(managerBanner).toHaveTextContent('Gestor');
+      expect(await axe(managerView.container)).toHaveNoViolations();
+
+      managerView.unmount();
+
+      // 3. MEMBER (Default Deny): oculta /backups e /trash; exibe /onboarding, /help e banner
+      await appContainer.services.auth.enterDemoProfile({ role: 'MEMBER' });
+      const memberRouter = createMemoryRouter(appRoutes, {
+        initialEntries: ['/organizations'],
+      });
+      const memberView = render(<App container={appContainer} router={memberRouter} />);
+
+      const memberNav = await screen.findByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      await screen.findByRole('region', { name: ptBRMessages['onboardingBanner.regionLabel'] });
+      expect(
+        within(memberNav).queryByRole('link', { name: ptBRMessages['nav.backups'] }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(memberNav).queryByRole('link', { name: ptBRMessages['nav.trash'] }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(memberNav).getByRole('link', { name: ptBRMessages['nav.onboarding'] }),
+      ).toBeInTheDocument();
+      expect(
+        within(memberNav).getByRole('link', { name: ptBRMessages['nav.help'] }),
+      ).toBeInTheDocument();
+      expect(await axe(memberView.container)).toHaveNoViolations();
+
+      memberView.unmount();
+
+      // 4. MEMBER com allowMemberTrashAccess = true via SettingsService: /trash passa a ficar visível
+      await appContainer.services.settings.updateOrganizationSettings(
+        DEMO_ADMIN_USER_ID,
+        DEMO_ORG_ID,
+        {
+          pendingPermissionDefaults: { allowMemberTrashAccess: true },
+        },
+      );
+      await appContainer.services.auth.enterDemoProfile({ role: 'MEMBER' });
+      const memberEnabledRouter = createMemoryRouter(appRoutes, {
+        initialEntries: ['/organizations'],
+      });
+      const memberEnabledView = render(
+        <App container={appContainer} router={memberEnabledRouter} />,
+      );
+
+      const memberEnabledNav = await screen.findByRole('navigation', {
+        name: ptBRMessages['nav.primaryLabel'],
+      });
+      expect(
+        await within(memberEnabledNav).findByRole('link', { name: ptBRMessages['nav.trash'] }),
+      ).toBeInTheDocument();
+      expect(
+        within(memberEnabledNav).queryByRole('link', { name: ptBRMessages['nav.backups'] }),
+      ).not.toBeInTheDocument();
+      expect(await axe(memberEnabledView.container)).toHaveNoViolations();
     },
   );
 });

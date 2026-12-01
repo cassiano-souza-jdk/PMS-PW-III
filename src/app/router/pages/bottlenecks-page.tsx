@@ -3,7 +3,11 @@ import { useIntl } from 'react-intl';
 import { useParams } from 'react-router';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type {
   BottleneckAlert,
   BottleneckAlertId,
@@ -14,13 +18,8 @@ import type {
   UpdateProjectBottleneckRulesInput,
 } from '@/modules/bottlenecks';
 import { BottlenecksPanel, type BottleneckPanelFeedback } from '@/modules/bottlenecks/presentation';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import type { MessageId } from '@/shared/i18n';
-import { asEntityId, asIsoDateTime, asProjectId, isUuid, type ProjectId } from '@/shared/kernel';
+import { asEntityId, asProjectId, isUuid, type ProjectId } from '@/shared/kernel';
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
@@ -30,7 +29,7 @@ interface LoadedBottlenecksState {
   readonly projectOverview: ProjectBottlenecksOverview | null;
   readonly organizationAlerts: OrganizationBottleneckAlertsResult | null;
   readonly myWorkload: MyWorkloadSummary | null;
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -40,7 +39,7 @@ const INITIAL_BOTTLENECKS_STATE: LoadedBottlenecksState = {
   projectOverview: null,
   organizationAlerts: null,
   myWorkload: null,
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
@@ -62,7 +61,7 @@ function buildBottleneckProjectResource(project: BottleneckProjectSummary) {
 export function BottlenecksPage() {
   const intl = useIntl();
   const { projectId: routeProjectIdParam } = useParams<{ readonly projectId?: string }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -103,14 +102,14 @@ export function BottlenecksPage() {
     const actorUserId = user.id;
     const targetOrgId = activeOrganization.id;
 
-    const [projectsList, persistedSettings, alertsResult, overviewResult, workloadResult] =
+    const [projectsList, policyConfig, alertsResult, overviewResult, workloadResult] =
       await Promise.all([
         services.projects
           .listProjects(actorUserId, targetOrgId, { includeArchived: true })
           .catch(() => []),
-        repositories.settings.organizationSettings
-          .findByOrganization(targetOrgId)
-          .catch(() => null),
+        services.settings
+          .getEffectivePolicyConfig(actorUserId, targetOrgId)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
         services.bottlenecks.listOrganizationAlerts(actorUserId, targetOrgId, {
           ...(effectiveSelectedProjectId !== null ? { projectId: effectiveSelectedProjectId } : {}),
           includeResolved,
@@ -127,17 +126,13 @@ export function BottlenecksPage() {
           : Promise.resolve(null),
       ]);
 
-    const effectiveSettings =
-      persistedSettings ??
-      createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
-
     setState({
       contextKey,
       accessibleProjects: projectsList,
       projectOverview: overviewResult,
       organizationAlerts: alertsResult,
       myWorkload: workloadResult,
-      settings: effectiveSettings,
+      policyConfig,
       errorMessageId: null,
     });
   }, [
@@ -146,9 +141,9 @@ export function BottlenecksPage() {
     effectiveSelectedProjectId,
     includeResolved,
     isProjectRoute,
-    repositories.settings.organizationSettings,
     services.bottlenecks,
     services.projects,
+    services.settings,
     user,
   ]);
 
@@ -164,14 +159,14 @@ export function BottlenecksPage() {
 
     async function loadInitial() {
       try {
-        const [projectsList, persistedSettings, alertsResult, overviewResult, workloadResult] =
+        const [projectsList, policyConfig, alertsResult, overviewResult, workloadResult] =
           await Promise.all([
             services.projects
               .listProjects(actorUserId, targetOrgId, { includeArchived: true })
               .catch(() => []),
-            repositories.settings.organizationSettings
-              .findByOrganization(targetOrgId)
-              .catch(() => null),
+            services.settings
+              .getEffectivePolicyConfig(actorUserId, targetOrgId)
+              .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
             services.bottlenecks.listOrganizationAlerts(actorUserId, targetOrgId, {
               ...(effectiveSelectedProjectId !== null
                 ? { projectId: effectiveSelectedProjectId }
@@ -196,17 +191,13 @@ export function BottlenecksPage() {
           return;
         }
 
-        const effectiveSettings =
-          persistedSettings ??
-          createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
-
         setState({
           contextKey: targetKey,
           accessibleProjects: projectsList,
           projectOverview: overviewResult,
           organizationAlerts: alertsResult,
           myWorkload: workloadResult,
-          settings: effectiveSettings,
+          policyConfig,
           errorMessageId: null,
         });
       } catch (error) {
@@ -219,7 +210,7 @@ export function BottlenecksPage() {
           projectOverview: null,
           organizationAlerts: null,
           myWorkload: null,
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -236,9 +227,9 @@ export function BottlenecksPage() {
     effectiveSelectedProjectId,
     includeResolved,
     isProjectRoute,
-    repositories.settings.organizationSettings,
     services.bottlenecks,
     services.projects,
+    services.settings,
     user,
   ]);
 
@@ -315,7 +306,7 @@ export function BottlenecksPage() {
     );
   }
 
-  if (loadErrorMessageId !== null || state.settings === null) {
+  if (loadErrorMessageId !== null || state.policyConfig === null) {
     const resolvedErrorId = loadErrorMessageId ?? 'errors.NOT_FOUND';
     const isUnauthorized = resolvedErrorId === 'errors.AUTHORIZATION_ERROR';
     return (
@@ -334,7 +325,7 @@ export function BottlenecksPage() {
     );
   }
 
-  const policyConfig = toAuthorizationPolicyConfig(state.settings);
+  const policyConfig = state.policyConfig;
   const projectById = new Map<ProjectId, BottleneckProjectSummary>();
   for (const project of state.accessibleProjects) {
     projectById.set(project.id, project);
@@ -484,9 +475,7 @@ export function BottlenecksPage() {
       canOpenBoard={canOpenBoard}
       canViewMemberWorkloads={canViewMemberWorkloads}
       canManageProductivityVisibility={canManageProductivityVisibility}
-      allowManagerViewIndividualProductivity={
-        state.settings.pendingPermissionDefaults.allowManagerViewIndividualProductivity
-      }
+      allowManagerViewIndividualProductivity={policyConfig.allowManagerViewIndividualProductivity}
       canManageAlert={canManageAlert}
       isBusy={isBusy}
       focusHeadingTrigger={`${user.id}:${activeOrganization.id}:${validRouteProjectId ?? 'org'}`}

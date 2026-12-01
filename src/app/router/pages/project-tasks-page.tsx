@@ -3,15 +3,14 @@ import { useIntl } from 'react-intl';
 import { useParams } from 'react-router';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type { ProjectBoardView } from '@/modules/kanban';
 import type { OrganizationMemberDetails } from '@/modules/organizations';
 import type { ProjectDetails } from '@/modules/projects';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import type {
   CreateTagInput,
   CreateTaskInput,
@@ -22,7 +21,7 @@ import type {
 } from '@/modules/tasks';
 import { ProjectTasksPanel, type TaskPanelFeedback } from '@/modules/tasks/presentation';
 import type { MessageId } from '@/shared/i18n';
-import { asEntityId, asIsoDateTime, asProjectId, isUuid, type ProjectId } from '@/shared/kernel';
+import { asEntityId, asProjectId, isUuid, type ProjectId } from '@/shared/kernel';
 import {
   buildProjectAbacResource,
   buildTaskUsersDirectory,
@@ -37,7 +36,7 @@ interface LoadedProjectTasksState {
   readonly tags: readonly Tag[];
   readonly projectDetails: ProjectDetails | null;
   readonly orgMembers: readonly OrganizationMemberDetails[];
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -48,14 +47,14 @@ const INITIAL_PROJECT_TASKS_STATE: LoadedProjectTasksState = {
   tags: [],
   projectDetails: null,
   orgMembers: [],
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
 export function ProjectTasksPage() {
   const intl = useIntl();
   const { projectId } = useParams<{ readonly projectId: string }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -90,29 +89,22 @@ export function ProjectTasksPage() {
       const targetOrgId = activeOrganization.id;
       const targetProjectId = validProjectId;
 
-      const [boardView, tasks, tags, projectDetails, orgMembers, persistedSettings] =
-        await Promise.all([
-          services.kanban.getProjectBoard(actorUserId, targetOrgId, targetProjectId),
-          services.tasks.listProjectTasks(actorUserId, targetOrgId, targetProjectId, {
-            includeDeleted: nextIncludeDeleted,
-          }),
-          services.tasks.listTags(actorUserId, targetOrgId).catch(() => []),
-          services.projects
-            .getProjectDetails(actorUserId, targetOrgId, targetProjectId)
-            .catch(() => null),
-          canViewOrgMembers
-            ? services.organizations
-                .listOrganizationMembers(actorUserId, targetOrgId)
-                .catch(() => [])
-            : Promise.resolve([]),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
-        ]);
-
-      const nowIso = asIsoDateTime(new Date().toISOString());
-      const effectiveSettings =
-        persistedSettings ?? createDefaultOrganizationSettings(targetOrgId, nowIso);
+      const [boardView, tasks, tags, projectDetails, orgMembers, policyConfig] = await Promise.all([
+        services.kanban.getProjectBoard(actorUserId, targetOrgId, targetProjectId),
+        services.tasks.listProjectTasks(actorUserId, targetOrgId, targetProjectId, {
+          includeDeleted: nextIncludeDeleted,
+        }),
+        services.tasks.listTags(actorUserId, targetOrgId).catch(() => []),
+        services.projects
+          .getProjectDetails(actorUserId, targetOrgId, targetProjectId)
+          .catch(() => null),
+        canViewOrgMembers
+          ? services.organizations.listOrganizationMembers(actorUserId, targetOrgId).catch(() => [])
+          : Promise.resolve([]),
+        services.settings
+          .getEffectivePolicyConfig(actorUserId, targetOrgId)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
+      ]);
 
       setState({
         contextKey,
@@ -121,7 +113,7 @@ export function ProjectTasksPage() {
         tags,
         projectDetails,
         orgMembers,
-        settings: effectiveSettings,
+        policyConfig,
         errorMessageId: null,
       });
     },
@@ -129,10 +121,10 @@ export function ProjectTasksPage() {
       activeOrganization,
       canViewOrgMembers,
       contextKey,
-      repositories.settings.organizationSettings,
       services.kanban,
       services.organizations,
       services.projects,
+      services.settings,
       services.tasks,
       user,
       validProjectId,
@@ -157,7 +149,7 @@ export function ProjectTasksPage() {
 
     async function loadInitial() {
       try {
-        const [boardView, tasks, tags, projectDetails, orgMembers, persistedSettings] =
+        const [boardView, tasks, tags, projectDetails, orgMembers, policyConfig] =
           await Promise.all([
             services.kanban.getProjectBoard(actorUserId, targetOrgId, targetProjectId),
             services.tasks.listProjectTasks(actorUserId, targetOrgId, targetProjectId, {
@@ -172,18 +164,14 @@ export function ProjectTasksPage() {
                   .listOrganizationMembers(actorUserId, targetOrgId)
                   .catch(() => [])
               : Promise.resolve([]),
-            repositories.settings.organizationSettings
-              .findByOrganization(targetOrgId)
-              .catch(() => null),
+            services.settings
+              .getEffectivePolicyConfig(actorUserId, targetOrgId)
+              .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
           ]);
 
         if (!isActive) {
           return;
         }
-
-        const nowIso = asIsoDateTime(new Date().toISOString());
-        const effectiveSettings =
-          persistedSettings ?? createDefaultOrganizationSettings(targetOrgId, nowIso);
 
         setState({
           contextKey: targetKey,
@@ -192,7 +180,7 @@ export function ProjectTasksPage() {
           tags,
           projectDetails,
           orgMembers,
-          settings: effectiveSettings,
+          policyConfig,
           errorMessageId: null,
         });
       } catch (error) {
@@ -206,7 +194,7 @@ export function ProjectTasksPage() {
           tags: [],
           projectDetails: null,
           orgMembers: [],
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -222,10 +210,10 @@ export function ProjectTasksPage() {
     canViewOrgMembers,
     contextKey,
     includeDeleted,
-    repositories.settings.organizationSettings,
     services.kanban,
     services.organizations,
     services.projects,
+    services.settings,
     services.tasks,
     user,
     validProjectId,
@@ -293,7 +281,7 @@ export function ProjectTasksPage() {
     );
   }
 
-  if (loadErrorMessageId !== null || boardView === null || state.settings === null) {
+  if (loadErrorMessageId !== null || boardView === null || state.policyConfig === null) {
     const resolvedErrorId = loadErrorMessageId ?? 'errors.NOT_FOUND';
     const isUnauthorized = resolvedErrorId === 'errors.AUTHORIZATION_ERROR';
     return (
@@ -310,7 +298,7 @@ export function ProjectTasksPage() {
     );
   }
 
-  const policyConfig = toAuthorizationPolicyConfig(state.settings);
+  const policyConfig = state.policyConfig;
   const projectResource = buildProjectAbacResource(boardView.project);
 
   const canViewBoard = can(

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type {
   FeedbackCategoryId,
   FeedbackCategoryWithVersion,
@@ -14,13 +18,8 @@ import {
   type FeedbackPanelFeedback,
   type FeedbackQueueFiltersState,
 } from '@/modules/feedback/presentation';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import type { MessageId } from '@/shared/i18n';
-import { asEntityId, asIsoDateTime, type Priority } from '@/shared/kernel';
+import { asEntityId, type Priority } from '@/shared/kernel';
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
@@ -28,7 +27,7 @@ interface LoadedFeedbackQueueState {
   readonly contextKey: string | null;
   readonly listResult: FeedbackListResult | null;
   readonly categories: readonly FeedbackCategoryWithVersion[];
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -36,7 +35,7 @@ const INITIAL_QUEUE_STATE: LoadedFeedbackQueueState = {
   contextKey: null,
   listResult: null,
   categories: [],
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
@@ -51,7 +50,7 @@ const INITIAL_FILTERS: FeedbackQueueFiltersState = {
 
 export function FeedbackPage() {
   const intl = useIntl();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -73,7 +72,7 @@ export function FeedbackPage() {
       return;
     }
 
-    const [listResult, categories, persistedSettings] = await Promise.all([
+    const [listResult, categories, policyConfig] = await Promise.all([
       services.feedback.listFeedbacks(user.id, activeOrganization.id, {
         ...(filters.status !== '' ? { status: filters.status } : {}),
         ...(filters.priority !== '' ? { priority: filters.priority } : {}),
@@ -85,27 +84,19 @@ export function FeedbackPage() {
         pageSize: 20,
       }),
       services.feedback.listFeedbackCategories(user.id, activeOrganization.id).catch(() => []),
-      repositories.settings.organizationSettings
-        .findByOrganization(activeOrganization.id)
-        .catch(() => null),
+      services.settings
+        .getEffectivePolicyConfig(user.id, activeOrganization.id)
+        .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
     ]);
 
     setState({
       contextKey,
       listResult,
       categories,
-      settings: persistedSettings,
+      policyConfig,
       errorMessageId: null,
     });
-  }, [
-    activeOrganization,
-    contextKey,
-    filters,
-    page,
-    repositories.settings,
-    services.feedback,
-    user,
-  ]);
+  }, [activeOrganization, contextKey, filters, page, services.feedback, services.settings, user]);
 
   useEffect(() => {
     if (user === null || activeOrganization === null || contextKey === null) {
@@ -119,7 +110,7 @@ export function FeedbackPage() {
 
     async function loadInitial() {
       try {
-        const [listResult, categories, persistedSettings] = await Promise.all([
+        const [listResult, categories, policyConfig] = await Promise.all([
           services.feedback.listFeedbacks(targetUserId, targetOrgId, {
             ...(filters.status !== '' ? { status: filters.status } : {}),
             ...(filters.priority !== '' ? { priority: filters.priority } : {}),
@@ -131,9 +122,9 @@ export function FeedbackPage() {
             pageSize: 20,
           }),
           services.feedback.listFeedbackCategories(targetUserId, targetOrgId).catch(() => []),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
+          services.settings
+            .getEffectivePolicyConfig(targetUserId, targetOrgId)
+            .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
         ]);
 
         if (!isActive) {
@@ -144,7 +135,7 @@ export function FeedbackPage() {
           contextKey: targetKey,
           listResult,
           categories,
-          settings: persistedSettings,
+          policyConfig,
           errorMessageId: null,
         });
       } catch (error) {
@@ -155,7 +146,7 @@ export function FeedbackPage() {
           contextKey: targetKey,
           listResult: null,
           categories: [],
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -166,15 +157,7 @@ export function FeedbackPage() {
     return () => {
       isActive = false;
     };
-  }, [
-    activeOrganization,
-    contextKey,
-    filters,
-    page,
-    repositories.settings,
-    services.feedback,
-    user,
-  ]);
+  }, [activeOrganization, contextKey, filters, page, services.feedback, services.settings, user]);
 
   const isCurrentContext = contextKey !== null && state.contextKey === contextKey;
   const isInitialLoading = contextKey !== null && !isCurrentContext;
@@ -239,13 +222,7 @@ export function FeedbackPage() {
     );
   }
 
-  const effectiveSettings =
-    state.settings ??
-    createDefaultOrganizationSettings(
-      activeOrganization.id,
-      asIsoDateTime(new Date().toISOString()),
-    );
-  const policyConfig = toAuthorizationPolicyConfig(effectiveSettings);
+  const policyConfig = state.policyConfig ?? DEFAULT_AUTHORIZATION_POLICY_CONFIG;
   const orgResource = {
     kind: 'FEEDBACK' as const,
     id: asEntityId(activeOrganization.id),

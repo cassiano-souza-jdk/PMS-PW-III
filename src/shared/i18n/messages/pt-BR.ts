@@ -21,6 +21,10 @@ export const ptBRMessages = {
   'nav.invitations': 'Convites',
   'nav.permissions': 'Permissões',
   'nav.profile': 'Perfil',
+  'nav.backups': 'Backups',
+  'nav.trash': 'Lixeira',
+  'nav.onboarding': 'Onboarding',
+  'nav.help': 'Ajuda',
   'nav.settings': 'Configurações',
   'nav.login': 'Entrar',
   'nav.register': 'Criar conta',
@@ -41,6 +45,15 @@ export const ptBRMessages = {
     'Você está navegando em uma organização demonstrativa local e isolada. Alterações permanecem apenas neste navegador.',
   'demoBanner.switchProfile': 'Trocar perfil',
   'demoBanner.manageOrganizations': 'Organizações',
+
+  'onboardingBanner.regionLabel': 'Guia contextual de primeiros passos (Onboarding)',
+  'onboardingBanner.badge': 'PRIMEIROS PASSOS',
+  'onboardingBanner.progress': '{resolved} de {total} etapas concluídas ({role})',
+  'onboardingBanner.description':
+    'Conclua as etapas iniciais recomendadas para configurar e aproveitar melhor o seu perfil na organização.',
+  'onboardingBanner.openAction': 'Continuar onboarding',
+  'onboardingBanner.dismissAction': 'Dispensar',
+  'onboardingBanner.dismissAriaLabel': 'Dispensar banner contextual de onboarding',
 
   'roles.ADMIN': 'Administrador',
   'roles.MANAGER': 'Gestor',
@@ -2243,6 +2256,404 @@ export const ptBRMessages = {
   'search.feedback.destinationNotFound': 'Este item foi excluído ou não está mais disponível.',
   'search.feedback.internalNotesExcludedNotice':
     'Notas internas de feedback e anexos internos são estritamente excluídos da busca global.',
+
+  'backups.title': 'Backups, exportação e restauração',
+  'backups.pageTitle': 'Backups | PMS',
+  'backups.subtitle':
+    'Crie snapshots locais, exporte pacotes JSON com integridade SHA-256 e restaure dados da organização com segurança transacional.',
+  'backups.liveRegionLabel': 'Atualizações de backups e restauração',
+  'backups.emptyOrgTitle': 'Nenhuma organização ativa',
+  'backups.emptyOrgDescription':
+    'Selecione ou crie uma organização para gerenciar backups e exportações.',
+  'backups.noPermission':
+    'Seu papel atual ({role}) não possui permissão para visualizar ou gerenciar backups desta organização (exclusivo ADMIN).',
+  'backups.retention.title': 'Política de retenção e segurança',
+  'backups.retention.description':
+    'São mantidos automaticamente os últimos {maxAuto} backups diários (AUTO_DAILY). Backups manuais (MANUAL) e preventivos (PRE_RESTORE) são preservados integralmente.',
+  'backups.retention.excludedTablesNotice':
+    'Credenciais locais e sessões de usuário nunca são incluídas nos backups ou exportações JSON.',
+  'backups.kinds.MANUAL': 'Manual',
+  'backups.kinds.AUTO_DAILY': 'Automático diário',
+  'backups.kinds.PRE_RESTORE': 'Preventivo (pré-restauração)',
+  'backups.filters.kindLabel': 'Filtrar por tipo de backup',
+  'backups.filters.allKindsOption': 'Todos os tipos',
+  'backups.actions.createManual': 'Criar backup manual',
+  'backups.actions.createAutoDaily': 'Registrar snapshot diário',
+  'backups.actions.creating': 'Gerando snapshot...',
+  'backups.actions.exportJson': 'Exportar organização (JSON SHA-256)',
+  'backups.actions.exporting': 'Gerando pacote JSON...',
+  'backups.actions.previewRestore': 'Pré-visualizar restauração',
+  'backups.actions.restore': 'Restaurar backup',
+  'backups.actions.selectImportFile': 'Selecionar arquivo JSON para importar',
+  'backups.actions.previewImport': 'Pré-visualizar importação',
+  'backups.actions.import': 'Importar dados na organização',
+  'backups.create.reasonLabel': 'Justificativa do backup (opcional)',
+  'backups.create.reasonPlaceholder': 'Ex.: Checkpoint antes de reorganização de projetos',
+  'backups.create.success': 'Backup {kind} criado com sucesso ({count} registros).',
+  'backups.export.success': 'Exportação "{fileName}" concluída com integridade SHA-256 ({hash}).',
+  'backups.list.title': 'Snapshots registrados',
+  'backups.list.emptyTitle': 'Nenhum backup registrado',
+  'backups.list.emptyDescription':
+    'Crie um backup manual ou automático diário para iniciar o histórico de restauração.',
+  'backups.list.createdAtLabel': 'Criado em: {date}',
+  'backups.list.schemaVersionLabel': 'Versão do schema: v{version}',
+  'backups.list.integrityHashLabel': 'Hash SHA-256: {hash}',
+  'backups.list.entityCountLabel': 'Total de registros: {count}',
+  'backups.list.protectedBadge': 'Retenção preservada',
+  'backups.preview.title': 'Pré-visualização do pacote de backup',
+  'backups.preview.description':
+    'Confira a versão do schema, o hash SHA-256 verificado e a contagem por tabela antes de substituir os dados atuais.',
+  'backups.preview.schemaVersionLabel': 'Schema do pacote: v{version}',
+  'backups.preview.formatVersionLabel': 'Formato: {format}',
+  'backups.preview.exportedAtLabel': 'Exportado em: {date}',
+  'backups.preview.integrityVerifiedBadge': 'SHA-256 verificado',
+  'backups.preview.integrityHashLabel': 'Digest SHA-256: {hash}',
+  'backups.preview.tableColumn': 'Coleção / Tabela',
+  'backups.preview.packageCountColumn': 'No pacote',
+  'backups.preview.currentCountColumn': 'Atual na organização',
+  'backups.preview.clearAction': 'Fechar pré-visualização',
+  'backups.errors.INVALID_JSON': 'O arquivo selecionado não contém um JSON válido.',
+  'backups.errors.INVALID_STRUCTURE':
+    'A estrutura do pacote JSON não corresponde ao formato oficial de backup do PMS.',
+  'backups.errors.SCHEMA_MISMATCH':
+    'A versão de schema do pacote ({schemaVersion}) é incompatível com a versão atual do banco.',
+  'backups.errors.FORMAT_MISMATCH':
+    'A versão de formato do pacote de backup não é suportada por esta versão.',
+  'backups.errors.CROSS_ORGANIZATION':
+    'Bloqueio de segurança: este backup pertence a outra organização e não pode ser importado aqui.',
+  'backups.errors.INTEGRITY_HASH_MISMATCH':
+    'Falha na verificação de integridade SHA-256: o arquivo pode estar corrompido ou adulterado.',
+  'backups.errors.EXCLUDED_COLLECTION':
+    'O pacote contém coleções sensíveis proibidas e foi rejeitado.',
+  'backups.errors.PAYLOAD_NOT_FOUND':
+    'O conteúdo completo deste backup não está disponível no armazenamento local.',
+  'backups.errors.quotaExceeded':
+    'Espaço de armazenamento local insuficiente (QuotaExceededError). Os dados atuais foram preservados sem alterações.',
+  'backups.confirmModal.restoreTitle': 'Confirmar restauração de backup',
+  'backups.confirmModal.importTitle': 'Confirmar importação de dados JSON',
+  'backups.confirmModal.demoRestoreTitle': 'Confirmar restauração do ambiente demonstrativo',
+  'backups.confirmModal.description':
+    'Esta operação substituirá os dados operacionais da organização ativa após gerar automaticamente um backup preventivo (PRE_RESTORE).',
+  'backups.confirmModal.checkboxLabel':
+    'Compreendo que os dados atuais da organização serão substituídos pelo pacote selecionado e que um backup PRE_RESTORE será gravado antes.',
+  'backups.confirmModal.phraseLabel': 'Digite "{phrase}" para confirmar',
+  'backups.confirmModal.phrasePlaceholder': 'Digite a frase de confirmação',
+  'backups.confirmModal.expectedPhrase': 'CONFIRMAR RESTAURAÇÃO',
+  'backups.confirmModal.reasonLabel': 'Justificativa auditável (opcional)',
+  'backups.confirmModal.reasonPlaceholder': 'Explique o motivo desta restauração...',
+  'backups.confirmModal.confirmAction': 'Executar operação irreversível',
+  'backups.confirmModal.cancelAction': 'Cancelar',
+  'backups.restore.success':
+    'Backup restaurado com sucesso. Backup preventivo gravado: {preRestoreBackupId}.',
+  'backups.import.success':
+    'Importação concluída com integridade verificada. Backup preventivo gravado: {preRestoreBackupId}.',
+  'backups.demoMaintenance.title': 'Manutenção do Ambiente Demonstrativo (DEMO_MAINTENANCE)',
+  'backups.demoMaintenance.description':
+    'Histórico de manutenção e restauração determinística do estado base da organização demonstrativa (requer concessão explícita).',
+  'backups.demoMaintenance.noPermission':
+    'Acesso restrito: permissões especiais DEMO_MAINTENANCE_VIEW / DEMO_MAINTENANCE_RESTORE não são herdadas automaticamente e exigem concessão explícita.',
+  'backups.demoMaintenance.restoreAction': 'Restaurar baseline da organização Demo',
+  'backups.demoMaintenance.restoring': 'Restaurando baseline demo...',
+  'backups.demoMaintenance.restoreSuccess':
+    'Organização demonstrativa restaurada ao baseline oficial após backup preventivo PRE_RESTORE.',
+  'backups.demoMaintenance.historyTitle': 'Histórico de eventos de manutenção',
+  'backups.demoMaintenance.historyEmpty': 'Nenhum evento de manutenção registrado até o momento.',
+  'backups.demoMaintenance.actions.SEED': 'Carga inicial (Seed)',
+  'backups.demoMaintenance.actions.RESET': 'Reset completo',
+  'backups.demoMaintenance.actions.RESTORE_BASELINE': 'Restauração de baseline',
+  'backups.demoMaintenance.status.SUCCESS': 'Concluído',
+  'backups.demoMaintenance.status.FAILED': 'Falhou',
+
+  'trash.title': 'Lixeira',
+  'trash.pageTitle': 'Lixeira | PMS',
+  'trash.subtitle':
+    'Inspecione registros excluídos logicamente, restaure itens dentro do seu escopo autorizado ou execute exclusões definitivas administrativas.',
+  'trash.liveRegionLabel': 'Atualizações da lixeira',
+  'trash.emptyOrgTitle': 'Nenhuma organização ativa',
+  'trash.emptyOrgDescription': 'Selecione ou crie uma organização para acessar a lixeira.',
+  'trash.noPermission':
+    'Seu perfil atual não possui permissão para acessar itens na lixeira desta organização (Default Deny para Membros sem habilitação explícita).',
+  'trash.scope.ORGANIZATION':
+    'Escopo Administrador (ADMIN): você visualiza todos os itens excluídos logicamente na organização e pode restaurar ou excluir definitivamente.',
+  'trash.scope.MANAGED_PROJECTS':
+    'Escopo Gestor (MANAGER): são exibidos apenas itens excluídos vinculados aos projetos que você gerencia (sem entidades globais da organização).',
+  'trash.scope.MEMBER_LIMITED':
+    'Escopo Membro (MEMBER): acesso limitado aos itens autorizados por política organizacional ou concessão explícita.',
+  'trash.scope.RESTRICTED':
+    'Acesso restrito à Lixeira: a política padrão mantém a lixeira oculta para Membros sem habilitação ou concessão explícita.',
+  'trash.retentionNotice.manualOnly':
+    'Política de retenção: sem expurgo automático em segundo plano; exclusões definitivas dependem de ação administrativa explícita.',
+  'trash.retentionNotice.daysConfigured':
+    'Retenção configurada para referência: {days} dia(s) (sem expurgo automático em segundo plano).',
+  'trash.entityTypes.PROJECT': 'Projeto',
+  'trash.entityTypes.TEAM': 'Equipe',
+  'trash.entityTypes.TASK': 'Tarefa',
+  'trash.entityTypes.TASK_COMMENT': 'Comentário de tarefa',
+  'trash.entityTypes.FEEDBACK_CATEGORY': 'Categoria de feedback',
+  'trash.entityTypes.FEEDBACK_CONTEST_REASON': 'Motivo de contestação',
+  'trash.filters.entityTypeLabel': 'Tipo de entidade',
+  'trash.filters.allTypesOption': 'Todos os tipos',
+  'trash.filters.projectLabel': 'Filtrar por projeto',
+  'trash.filters.allProjectsOption': 'Todos os projetos acessíveis',
+  'trash.filters.searchLabel': 'Buscar na lixeira',
+  'trash.filters.searchPlaceholder': 'Buscar por título, subtítulo ou motivo da exclusão...',
+  'trash.filters.clearAction': 'Limpar filtros',
+  'trash.list.emptyTitle': 'Lixeira vazia',
+  'trash.list.emptyDescription':
+    'Não há itens excluídos logicamente visíveis para os filtros selecionados.',
+  'trash.list.deletedAtLabel': 'Excluído em: {date}',
+  'trash.list.deletionReasonLabel': 'Motivo: {reason}',
+  'trash.list.dependentsWarning': '{count} dependente(s) ativo(s) impedem exclusão definitiva.',
+  'trash.list.historicalRefsWarning':
+    '{count} referência(s) histórica(s) impedem exclusão definitiva.',
+  'trash.list.parentBlockedWarning':
+    'Restauração bloqueada: restaure ou desarquive a entidade-pai antes de restaurar este item.',
+  'trash.actions.restore': 'Restaurar',
+  'trash.actions.restoring': 'Restaurando...',
+  'trash.actions.purge': 'Excluir definitivamente',
+  'trash.actions.purging': 'Excluindo definitivamente...',
+  'trash.restore.success': 'Item "{title}" restaurado com sucesso.',
+  'trash.restore.errors.PARENT_MISSING':
+    'Não é possível restaurar este item porque a entidade-pai obrigatória não existe mais.',
+  'trash.restore.errors.PARENT_DELETED':
+    'Não é possível restaurar este item enquanto a entidade-pai estiver na lixeira. Restaure o item pai primeiro.',
+  'trash.restore.errors.PARENT_ARCHIVED':
+    'Não é possível restaurar este item enquanto a entidade-pai estiver arquivada.',
+  'trash.restore.errors.WIP_LIMIT_EXCEEDED':
+    'A restauração da tarefa foi bloqueada pelo limite de WIP da coluna de destino no quadro Kanban.',
+  'trash.purge.success': 'Item "{title}" excluído definitivamente da base local.',
+  'trash.purge.errors.ACTIVE_DEPENDENTS':
+    'Não é possível excluir definitivamente enquanto houver registros dependentes ativos vinculados.',
+  'trash.purge.errors.HISTORICAL_REFERENCES':
+    'Não é possível excluir definitivamente porque existem registros históricos referenciando este item.',
+  'trash.purgeModal.title': 'Confirmar exclusão definitiva e irreversível',
+  'trash.purgeModal.description':
+    'A exclusão definitiva remove permanentemente "{title}" do armazenamento local e não pode ser desfeita.',
+  'trash.purgeModal.checkboxLabel':
+    'Confirmo que esta exclusão definitiva é irreversível e autorizo a remoção permanente deste registro.',
+  'trash.purgeModal.reasonLabel': 'Justificativa auditável (opcional)',
+  'trash.purgeModal.reasonPlaceholder': 'Ex.: Higienização administrativa de dados obsoletos',
+  'trash.purgeModal.confirmAction': 'Excluir definitivamente',
+  'trash.purgeModal.cancelAction': 'Cancelar',
+
+  'settings.unified.title': 'Políticas organizacionais, calendário e padrões de acesso',
+  'settings.unified.subtitle':
+    'Parametrize o calendário de SLA, prazos de convites/feedbacks e os padrões de governança Default Deny da seção §12.',
+  'settings.unified.adminOnlyNotice':
+    'Visualização restrita a perfis autorizados; alterações exigem permissão administrativa (ORGANIZATION_SETTINGS_MANAGE).',
+  'settings.unified.saveAction': 'Salvar configurações organizacionais',
+  'settings.unified.saving': 'Salvando configurações...',
+  'settings.unified.saveSuccess':
+    'Configurações organizacionais salvas com sucesso e registradas na auditoria.',
+  'settings.unified.justificationLabel': 'Justificativa da alteração (opcional)',
+  'settings.unified.justificationPlaceholder':
+    'Descreva o motivo organizacional para ajustar estas políticas...',
+  'settings.calendar.title': 'Calendário operacional e SLA',
+  'settings.calendar.modeLabel': 'Modo de contagem de horas',
+  'settings.calendar.mode.BUSINESS_HOURS': 'Horário comercial (dias úteis e intervalos)',
+  'settings.calendar.mode.CONTINUOUS': 'Contínuo (24x7)',
+  'settings.calendar.workDaysLabel': 'Dias úteis (UTC)',
+  'settings.calendar.workStartHourLabel': 'Hora inicial (UTC, 0–23)',
+  'settings.calendar.workEndHourLabel': 'Hora final (UTC, 1–24)',
+  'settings.calendar.holidaysLabel': 'Feriados (datas YYYY-MM-DD separadas por vírgula)',
+  'settings.windows.title': 'Janelas operacionais e convites',
+  'settings.windows.invitationExpiryDaysLabel': 'Validade padrão dos convites (dias)',
+  'settings.windows.feedbackManifestationDaysLabel': 'Janela de manifestação do feedback (dias)',
+  'settings.windows.feedbackContestDaysLabel': 'Janela de contestação do feedback (dias)',
+  'settings.defaults.title': 'Padrões parametrizáveis (Default Deny — §12)',
+  'settings.defaults.description':
+    'Todas as capacidades sensíveis iniciam bloqueadas por padrão (Default Deny) e podem ser liberadas explicitamente pela administração.',
+  'settings.defaults.commentEditWindowMinutesLabel':
+    'Janela para edição de comentários (minutos; 0 = bloqueado)',
+  'settings.defaults.maxAttachmentSizeMbLabel': 'Tamanho máximo por anexo (MiB)',
+  'settings.defaults.maxContextAttachmentsSizeMbLabel':
+    'Tamanho total máximo de anexos por contexto (MiB)',
+  'settings.defaults.maxAttachmentsPerContextLabel': 'Quantidade máxima de anexos por contexto',
+  'settings.defaults.trashRetentionDaysLabel':
+    'Retenção de referência da lixeira (dias; vazio = indefinida)',
+  'settings.defaults.allowMemberCreateTaskWithoutGrantLabel':
+    'Permitir que Membros criem tarefas sem concessão temporária',
+  'settings.defaults.allowMemberChangePriorityOrDueDateWithoutGrantLabel':
+    'Permitir que Membros alterem prioridade e prazo sem concessão temporária',
+  'settings.defaults.allowFieldLevelTemporaryGrantsLabel':
+    'Permitir concessões temporárias granulares por campo',
+  'settings.defaults.allowManagerViewIndividualProductivityLabel':
+    'Permitir que Gestores visualizem produtividade individual de terceiros',
+  'settings.defaults.allowMemberManageSubtasksInAccessibleTaskLabel':
+    'Permitir que Membros gerenciem subtarefas em tarefas acessíveis sem concessão',
+  'settings.defaults.allowMemberResolveOthersImpedimentLabel':
+    'Permitir que Membros resolvam impedimentos abertos por terceiros sem concessão',
+  'settings.defaults.allowMemberTrashAccessLabel':
+    'Permitir que Membros acessem itens autorizados na Lixeira',
+  'settings.defaults.requireReinforcedConfirmationLabel':
+    'Exigir confirmação reforçada em ações irreversíveis (restauração, importação e purge)',
+  'settings.shortcuts.title': 'Governanças especializadas relacionadas',
+  'settings.shortcuts.feedbackGovernanceLink': 'Abrir governança de Feedbacks e SLA',
+  'settings.shortcuts.analyticsCalibrationLink': 'Abrir calibração de pesos de Analytics',
+
+  'onboarding.title': 'Onboarding — Primeiros passos',
+  'onboarding.pageTitle': 'Onboarding | PMS',
+  'onboarding.subtitle':
+    'Acompanhe o checklist recomendado para o seu perfil na organização ativa e retome de onde parou.',
+  'onboarding.liveRegionLabel': 'Atualizações do checklist de onboarding',
+  'onboarding.emptyOrgTitle': 'Nenhuma organização ativa',
+  'onboarding.emptyOrgDescription':
+    'Selecione ou crie uma organização para acompanhar o seu guia de onboarding.',
+  'onboarding.progress.label': 'Progresso: {resolved} de {total} etapas ({percent}%)',
+  'onboarding.progress.completedSummary':
+    'Parabéns! Todas as etapas recomendadas do seu onboarding foram concluídas.',
+  'onboarding.progress.mandatoryRemaining':
+    'Restam {count} etapa(s) obrigatória(s) para concluir o onboarding.',
+  'onboarding.badges.required': 'Obrigatória',
+  'onboarding.badges.optional': 'Opcional',
+  'onboarding.status.COMPLETED': 'Concluída',
+  'onboarding.status.SKIPPED': 'Pulada',
+  'onboarding.status.PENDING': 'Pendente',
+  'onboarding.actions.openTarget': 'Acessar tela',
+  'onboarding.actions.complete': 'Concluir etapa',
+  'onboarding.actions.skip': 'Pular etapa opcional',
+  'onboarding.actions.dismiss': 'Dispensar onboarding',
+  'onboarding.actions.reopen': 'Reabrir guia de onboarding',
+  'onboarding.feedback.stepCompleted': 'Etapa marcada como concluída.',
+  'onboarding.feedback.stepSkipped': 'Etapa opcional marcada como pulada.',
+  'onboarding.feedback.dismissed':
+    'Banner de onboarding dispensado. Você pode reabrir este guia quando quiser.',
+  'onboarding.feedback.reopened': 'Guia de onboarding reaberto com sucesso.',
+  'onboarding.feedback.mandatorySkipBlocked':
+    'Etapas obrigatórias não podem ser puladas; conclua a etapa para avançar.',
+  'onboarding.steps.adminReviewSettings.title': 'Revisar configurações e políticas da organização',
+  'onboarding.steps.adminReviewSettings.description':
+    'Confira o calendário operacional, os prazos de convite e os padrões de governança Default Deny em Configurações.',
+  'onboarding.steps.adminCreateTeamInvite.title': 'Estruturar equipes e convidar membros',
+  'onboarding.steps.adminCreateTeamInvite.description':
+    'Crie ou revise as equipes da organização e emita convites nominais para os primeiros participantes.',
+  'onboarding.steps.adminFirstBackup.title': 'Criar primeiro backup de segurança',
+  'onboarding.steps.adminFirstBackup.description':
+    'Gere um snapshot manual ou exporte um pacote JSON com hash SHA-256 na área de Backups.',
+  'onboarding.steps.managerReviewProjects.title': 'Revisar projetos sob sua gestão',
+  'onboarding.steps.managerReviewProjects.description':
+    'Acesse os projetos da organização para validar participantes, metas de inatividade e fluxo de trabalho.',
+  'onboarding.steps.managerInspectKanban.title': 'Inspecionar colunas e limites WIP no Kanban',
+  'onboarding.steps.managerInspectKanban.description':
+    'Verifique os papéis das colunas (Inicial, Operacional, Final) e os limites de trabalho em progresso (WIP).',
+  'onboarding.steps.memberCompleteProfile.title': 'Conferir seu perfil e sessões ativas',
+  'onboarding.steps.memberCompleteProfile.description':
+    'Valide seu nome de exibição, e-mail simulado e sessões locais registradas na página de Perfil.',
+  'onboarding.steps.memberExploreFocus.title': 'Explorar o Modo Foco',
+  'onboarding.steps.memberExploreFocus.description':
+    'Consulte a priorização recomendada das suas tarefas no Modo Foco e personalize suas preferências.',
+  'onboarding.steps.allReviewHelp.title': 'Conhecer a Central de Ajuda contextual',
+  'onboarding.steps.allReviewHelp.description':
+    'Explore tutoriais, artigos e perguntas frequentes locais do PMS na Central de Ajuda.',
+
+  'help.title': 'Central de ajuda contextual',
+  'help.pageTitle': 'Ajuda | PMS',
+  'help.subtitle':
+    'Consulte guias rápidos, tutoriais operacionais, perguntas frequentes e dicas contextuais sem sair do aplicativo.',
+  'help.liveRegionLabel': 'Resultados da central de ajuda',
+  'help.emptyOrgTitle': 'Nenhuma organização ativa',
+  'help.emptyOrgDescription': 'Selecione ou crie uma organização para acessar a central de ajuda.',
+  'help.localOnlyNotice':
+    'Conteúdo local integrado ao PMS: não há suporte remoto, chat externo ou abertura de chamados fora deste navegador.',
+  'help.types.ARTICLE': 'Artigos',
+  'help.types.TUTORIAL': 'Tutoriais',
+  'help.types.FAQ': 'Perguntas frequentes (FAQ)',
+  'help.categories.GETTING_STARTED': 'Primeiros passos',
+  'help.categories.PROJECTS_KANBAN': 'Projetos e Kanban',
+  'help.categories.TASKS_EXECUTION': 'Execução de tarefas',
+  'help.categories.FOCUS_ANALYTICS': 'Modo Foco e Analytics',
+  'help.categories.FEEDBACK_SLA': 'Feedbacks e SLA',
+  'help.categories.GOVERNANCE_PERMISSIONS': 'Governança e permissões',
+  'help.categories.BACKUPS_TRASH_SETTINGS': 'Backups, Lixeira e Configurações',
+  'help.search.label': 'Pesquisar na ajuda',
+  'help.search.placeholder': 'Digite palavras-chave (ex.: kanban, sla, backup, lixeira)...',
+  'help.filters.typeLabel': 'Formato',
+  'help.filters.allTypesOption': 'Todos os formatos',
+  'help.filters.categoryLabel': 'Categoria',
+  'help.filters.allCategoriesOption': 'Todas as categorias',
+  'help.filters.clearAction': 'Limpar filtros',
+  'help.estimatedMinutes': 'Leitura estimada: {minutes} min',
+  'help.emptyTitle': 'Nenhum conteúdo encontrado',
+  'help.emptyDescription': 'Nenhum artigo, tutorial ou FAQ corresponde aos filtros selecionados.',
+  'help.contextual.title': 'Dicas contextuais para esta área',
+  'help.contextual.empty': 'Nenhuma dica contextual específica para este contexto.',
+  'help.entries.gettingStartedWorkspace.title': 'Primeiros passos na organização e navegação',
+  'help.entries.gettingStartedWorkspace.summary':
+    'Como alternar entre organizações, conferir seu papel ativo e retomar o onboarding.',
+  'help.entries.gettingStartedWorkspace.content':
+    'Utilize o seletor de organização no cabeçalho para alternar entre workspaces. Cada organização mantém membros, papéis (ADMIN, MANAGER, MEMBER) e dados isolados localmente. Caso esteja em modo demonstrativo, um banner permanente permanecerá visível no topo.',
+  'help.entries.projectsKanbanWip.title': 'Quadro Kanban, colunas e limites WIP',
+  'help.entries.projectsKanbanWip.summary':
+    'Entenda como funcionam as colunas Inicial, Operacional e Final, além de exceções de WIP.',
+  'help.entries.projectsKanbanWip.content':
+    'Cada projeto possui colunas ordenadas com papéis operacionais. Ao mover cartões para uma coluna com limite WIP atingido, o PMS bloqueia ou exige justificativa auditável quando o perfil possui autorização de exceção.',
+  'help.entries.tasksDependenciesImpediments.title':
+    'Tarefas, subtarefas, dependências e impedimentos',
+  'help.entries.tasksDependenciesImpediments.summary':
+    'Boas práticas para gerenciar subtarefas obrigatórias, bloqueios entre tarefas e pausas auditadas.',
+  'help.entries.tasksDependenciesImpediments.content':
+    'Subtarefas obrigatórias abertas e impedimentos bloqueantes impedem a conclusão da tarefa até serem resolvidos. Pausar uma tarefa registra histórico de tempo e motivo para cálculo preciso de Lead Time e Cycle Time efetivo.',
+  'help.entries.focusModeWorkload.title': 'Modo Foco, Carga Ponderada e Gargalos',
+  'help.entries.focusModeWorkload.summary':
+    'Como o PMS calcula a pontuação de prioridade no Modo Foco e a Carga Ponderada (0–100).',
+  'help.entries.focusModeWorkload.content':
+    'A Carga Ponderada varia de 0 a 100 e representa esforço relativo operacional — nunca horas trabalhadas. Métricas individuais nominais de terceiros permanecem protegidas por Default Deny até habilitação administrativa.',
+  'help.entries.feedbackSlaContestation.title':
+    'Feedbacks internos, SLA, contestações e notas restritas',
+  'help.entries.feedbackSlaContestation.summary':
+    'Ciclo de vida de feedbacks, cálculo de SLA em horário comercial e segregação de notas internas.',
+  'help.entries.feedbackSlaContestation.content':
+    'Cada feedback acompanha metas de primeira resposta e resolução segundo o calendário organizacional. Notas internas nunca são expostas ao autor comum ou em relatórios sem permissão explícita.',
+  'help.entries.governanceRbacAbac.title':
+    'Como funcionam RBAC, ABAC, concessões e negações explícitas?',
+  'help.entries.governanceRbacAbac.summary':
+    'Entenda a precedência entre Deny Overrides, papel organizacional, escopo e PermissionGrant.',
+  'help.entries.governanceRbacAbac.content':
+    'No PMS, uma negação explícita (ExplicitDenyRule) sempre prevalece sobre o papel base e sobre concessões temporárias. Todas as operações são revalidadas na camada de aplicação antes de qualquer escrita.',
+  'help.entries.trashRestorePurgeFaq.title':
+    'Regras de restauração e exclusão definitiva na Lixeira',
+  'help.entries.trashRestorePurgeFaq.summary':
+    'Por que alguns itens não podem ser restaurados ou excluídos permanentemente.',
+  'help.entries.trashRestorePurgeFaq.content':
+    'Um item filho não pode ser restaurado enquanto seu projeto, equipe ou tarefa pai estiver na lixeira ou arquivado. A exclusão definitiva é exclusiva de ADMIN, exige confirmação reforçada e bloqueia quando há dependentes ativos ou referências históricas.',
+  'help.entries.backupsExportImportFaq.title':
+    'Backups, exportação JSON com SHA-256 e restauração segura',
+  'help.entries.backupsExportImportFaq.summary':
+    'Como funcionam a retenção automática de 7 snapshots e a verificação criptográfica na importação.',
+  'help.entries.backupsExportImportFaq.content':
+    'Backups exportados incluem hash SHA-256 das coleções e nunca exportam credenciais ou sessões. Antes de restaurar ou importar um pacote válido da mesma organização, o PMS grava automaticamente um backup preventivo PRE_RESTORE.',
+  'help.entries.settingsPoliciesCalendar.title': 'Configurando calendário e padrões de permissão',
+  'help.entries.settingsPoliciesCalendar.summary':
+    'Ajuste horários úteis, feriados, limites de anexos e políticas Default Deny da organização.',
+  'help.entries.settingsPoliciesCalendar.content':
+    'Na tela de Configurações, administradores definem dias úteis, intervalos e feriados para cálculo de SLA, além dos parâmetros da seção §12 que controlam criação de tarefas por membros, edição de comentários e acesso à lixeira.',
+  'help.tips.projectsOverview.title': 'Dica contextual: Organização de projetos',
+  'help.tips.projectsOverview.body':
+    'Vincule projetos a equipes para herdar escopo gerencial claro e defina o limiar de inatividade adequado para alertas de gargalo.',
+  'help.tips.kanbanWip.title': 'Dica contextual: Limites WIP no quadro',
+  'help.tips.kanbanWip.body':
+    'Mantenha limites WIP realistas nas colunas operacionais para detectar gargalos mais cedo e evitar excesso de trabalho paralelo.',
+  'help.tips.tasksExecution.title': 'Dica contextual: Execução e histórico',
+  'help.tips.tasksExecution.body':
+    'Use pausas justificadas quando uma tarefa aguardar terceiros para manter o Cycle Time efetivo fiel ao tempo de trabalho ativo.',
+  'help.tips.focusMode.title': 'Dica contextual: Priorização no Modo Foco',
+  'help.tips.focusMode.body':
+    'Tarefas bloqueadas ou com dependências pendentes recebem sinalização no Modo Foco para evitar início improdutivo.',
+  'help.tips.feedbackSla.title': 'Dica contextual: Acompanhamento de SLA',
+  'help.tips.feedbackSla.body':
+    'Os prazos de SLA respeitam o modo de calendário configurado pela administração em Configurações.',
+  'help.tips.backupsSafety.title': 'Dica contextual: Segurança na restauração',
+  'help.tips.backupsSafety.body':
+    'Sempre pré-visualize o arquivo JSON importado para conferir versão de schema, organização de origem e integridade SHA-256.',
+  'help.tips.trashRestore.title': 'Dica contextual: Ordem de restauração',
+  'help.tips.trashRestore.body':
+    'Caso um comentário ou tarefa esteja bloqueado na restauração, verifique se o projeto ou tarefa pai precisa ser restaurado antes.',
+  'help.tips.settingsDefaults.title': 'Dica contextual: Princípio Default Deny',
+  'help.tips.settingsDefaults.body':
+    'Altere opções Default Deny apenas quando a política da organização exigir abertura global; para casos pontuais, prefira concessões temporárias.',
+  'help.tips.onboardingChecklist.title': 'Dica contextual: Retomada do checklist',
+  'help.tips.onboardingChecklist.body':
+    'Etapas marcadas como obrigatórias garantem a configuração mínima segura do seu papel; etapas opcionais podem ser puladas a qualquer momento.',
 
   'validation.required': 'Este campo é obrigatório.',
   'validation.emailInvalid': 'Informe um endereço de e-mail válido.',
