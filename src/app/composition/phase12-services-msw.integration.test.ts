@@ -29,7 +29,12 @@ import {
   type RestoreTrashItemResult,
   type TrashItemSummary,
 } from '@/modules/trash';
-import { AuthorizationError, ConflictError, ValidationError } from '@/shared/errors';
+import {
+  AuthenticationError,
+  AuthorizationError,
+  ConflictError,
+  ValidationError,
+} from '@/shared/errors';
 import { HTTP_HEADERS } from '@/shared/http';
 import {
   MEMBERSHIP_STATUSES,
@@ -719,5 +724,155 @@ describe('Phase 12 — Backups, Trash, Settings, Onboarding, Help, MSW §15 & Ph
     );
     expect(openNoteResult.allowed).toBe(false);
     expect(openNoteResult.reason).toBe('DENIED_OUT_OF_SCOPE');
+  });
+
+  it('covers complete §15 MSW round-trips (query filters, onboarding/reopen, help filters) and verifies canonical HTTP 401/403/409/422 responses', async () => {
+    // 401 AuthenticationError when actor header is absent across §15 endpoints
+    const unauthResponses = await Promise.all([
+      fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups`),
+      fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/trash`),
+      fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/settings/effective-policy`),
+      fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/onboarding`),
+      fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/help/catalog`),
+    ]);
+    for (const response of unauthResponses) {
+      expect(response.status).toBe(401);
+    }
+
+    await expect(
+      container.httpClient.get(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups`),
+    ).rejects.toThrow(AuthenticationError);
+
+    // 403 AuthorizationError when non-admin calls privileged §15 routes
+    const forbiddenBackups = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups`,
+      { headers: headersFor(DEMO_MEMBER_USER_ID) },
+    );
+    expect(forbiddenBackups.status).toBe(403);
+
+    const forbiddenSettingsPatch = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/settings`,
+      {
+        method: 'PATCH',
+        headers: headersFor(DEMO_MANAGER_USER_ID),
+        body: JSON.stringify({ invitationExpiryDays: 10 }),
+      },
+    );
+    expect(forbiddenSettingsPatch.status).toBe(403);
+
+    const forbiddenDemoRestore = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/demo/restore`,
+      {
+        method: 'POST',
+        headers: headersFor(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ confirmedExplicitly: true }),
+      },
+    );
+    expect(forbiddenDemoRestore.status).toBe(403);
+
+    // 409 ConflictError: restore/purge without confirmation & mandatory onboarding skip
+    const createdBackup = await container.httpClient.post<Backup>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups`,
+      { kind: 'MANUAL' },
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    const conflictBackupRestore = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups/${createdBackup.id}/restore`,
+      {
+        method: 'POST',
+        headers: headersFor(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ confirmedExplicitly: false }),
+      },
+    );
+    expect(conflictBackupRestore.status).toBe(409);
+
+    const conflictMandatorySkip = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/onboarding/steps/member-complete-profile/skip`,
+      {
+        method: 'POST',
+        headers: headersFor(DEMO_MEMBER_USER_ID),
+        body: JSON.stringify({}),
+      },
+    );
+    expect(conflictMandatorySkip.status).toBe(409);
+
+    // 422 ValidationError: invalid query parameters and invalid request payloads
+    const validationBadKind = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups?kind=INVALID_KIND`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(validationBadKind.status).toBe(422);
+
+    const validationBadTrashBool = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/trash/TASK/${DEMO_TASK_IDS.FOUNDATION_TASK}?confirmedExplicitly=notabool`,
+      {
+        method: 'DELETE',
+        headers: headersFor(DEMO_ADMIN_USER_ID),
+      },
+    );
+    expect(validationBadTrashBool.status).toBe(422);
+
+    const validationBadSettings = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/settings`,
+      {
+        method: 'PATCH',
+        headers: headersFor(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ invitationExpiryDays: 999 }),
+      },
+    );
+    expect(validationBadSettings.status).toBe(422);
+
+    // Query filters & onboarding/reopen + help filters round-trips
+    const manualOnlyBackups = await container.httpClient.get<readonly Backup[]>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/backups?kind=MANUAL`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(manualOnlyBackups).toHaveLength(1);
+    expect(manualOnlyBackups[0]?.id).toBe(createdBackup.id);
+
+    const taskForTrashFilter = await container.services.tasks.createTask(
+      DEMO_ADMIN_USER_ID,
+      DEMO_ORG_ID,
+      DEMO_PROJECT_ID,
+      { title: 'MSW Filtered Trash Task' },
+    );
+    await container.services.tasks.deleteTask(
+      DEMO_ADMIN_USER_ID,
+      DEMO_ORG_ID,
+      taskForTrashFilter.id,
+    );
+    const filteredTrash = await container.httpClient.get<readonly TrashItemSummary[]>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/trash?entityTypes=TASK&projectId=${DEMO_PROJECT_ID}&searchText=MSW`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(filteredTrash.map((i) => i.entityId)).toEqual([taskForTrashFilter.id]);
+
+    // Dismiss then reopen onboarding
+    const dismissed = await container.httpClient.post<OnboardingStateView>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/onboarding/dismiss`,
+      {},
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(dismissed.dismissed).toBe(true);
+
+    const reopened = await container.httpClient.post<OnboardingStateView>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/onboarding/reopen`,
+      {},
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(reopened.dismissed).toBe(false);
+
+    // Help catalog & tips filters
+    const filteredHelp = await container.httpClient.get<readonly HelpEntry[]>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/help/catalog?type=FAQ&category=BACKUPS_TRASH_SETTINGS&q=sha256`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(filteredHelp.map((e) => e.id)).toEqual(['backups-export-import-faq']);
+
+    const moduleTips = await container.httpClient.get<readonly ContextualHelpTip[]>(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/help/tips?routePath=/unknown&moduleKey=trash`,
+      { headers: headersFor(DEMO_MEMBER_USER_ID) },
+    );
+    expect(moduleTips.map((t) => t.id)).toEqual(['tip-trash-restore']);
   });
 });
