@@ -13,6 +13,7 @@ import {
 } from '@/shared/kernel';
 import {
   appendImmutableEntity,
+  deleteManyOrganizationScopedByIds,
   deleteOrganizationScopedById,
   filterSoftDeleted,
   findOrganizationScopedById,
@@ -131,6 +132,24 @@ export class DexieTaskRepository implements TaskRepositoryPort {
   async saveMany(organizationId: OrganizationId, tasks: readonly Task[]): Promise<void> {
     await saveManyOrganizationScopedEntities(this.table, organizationId, tasks, 'Task');
   }
+
+  async delete(organizationId: OrganizationId, taskId: TaskId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, taskId, 'Task');
+  }
+
+  async deleteByIds(organizationId: OrganizationId, taskIds: readonly TaskId[]): Promise<number> {
+    return deleteManyOrganizationScopedByIds(this.table, organizationId, taskIds, 'Task');
+  }
+
+  async deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number> {
+    const records = await this.listByProject(organizationId, projectId, { includeDeleted: true });
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((task) => task.id),
+      'Task',
+    );
+  }
 }
 
 export class DexieTaskParticipantRepository implements TaskParticipantRepositoryPort {
@@ -196,6 +215,16 @@ export class DexieTaskParticipantRepository implements TaskParticipantRepository
   async save(participant: TaskParticipant): Promise<void> {
     await saveOrganizationScopedEntity(this.table, participant, 'TaskParticipant');
   }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskParticipant',
+    );
+  }
 }
 
 export class DexieSubtaskRepository implements SubtaskRepositoryPort {
@@ -244,6 +273,16 @@ export class DexieSubtaskRepository implements SubtaskRepositoryPort {
   async delete(organizationId: OrganizationId, subtaskId: SubtaskId): Promise<void> {
     await deleteOrganizationScopedById(this.table, organizationId, subtaskId, 'Subtask');
   }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'Subtask',
+    );
+  }
 }
 
 export class DexieTaskPauseRepository implements TaskPauseRepositoryPort {
@@ -284,6 +323,16 @@ export class DexieTaskPauseRepository implements TaskPauseRepositoryPort {
 
   async save(pause: TaskPause): Promise<void> {
     await saveOrganizationScopedEntity(this.table, pause, 'TaskPause');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskPause',
+    );
   }
 }
 
@@ -347,6 +396,16 @@ export class DexieTaskExecutionCycleRepository implements TaskExecutionCycleRepo
   async save(cycle: TaskExecutionCycle): Promise<void> {
     await saveOrganizationScopedEntity(this.table, cycle, 'TaskExecutionCycle');
   }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskExecutionCycle',
+    );
+  }
 }
 
 export class DexieTaskCommentRepository implements TaskCommentRepositoryPort {
@@ -406,6 +465,20 @@ export class DexieTaskCommentRepository implements TaskCommentRepositoryPort {
   async save(comment: TaskComment): Promise<void> {
     await saveOrganizationScopedEntity(this.table, comment, 'TaskComment');
   }
+
+  async delete(organizationId: OrganizationId, commentId: TaskCommentId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, commentId, 'TaskComment');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId, { includeDeleted: true });
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskComment',
+    );
+  }
 }
 
 export class DexieTaskAttachmentRepository implements TaskAttachmentRepositoryPort {
@@ -450,6 +523,16 @@ export class DexieTaskAttachmentRepository implements TaskAttachmentRepositoryPo
 
   async delete(organizationId: OrganizationId, attachmentId: AttachmentId): Promise<void> {
     await deleteOrganizationScopedById(this.table, organizationId, attachmentId, 'TaskAttachment');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskAttachment',
+    );
   }
 }
 
@@ -539,5 +622,15 @@ export class DexieTaskDeadlineHistoryRepository implements TaskDeadlineHistoryRe
 
   async append(entry: TaskDeadlineHistoryEntry): Promise<void> {
     await appendImmutableEntity(this.table, entry, 'TaskDeadlineHistory');
+  }
+
+  async deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number> {
+    const records = await this.listByTask(organizationId, taskId);
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      records.map((item) => item.id),
+      'TaskDeadlineHistory',
+    );
   }
 }

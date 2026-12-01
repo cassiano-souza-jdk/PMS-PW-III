@@ -12,6 +12,8 @@ import {
   type UserId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
+  deleteOrganizationScopedById,
   findOrganizationScopedById,
   saveOrganizationScopedEntity,
   withPersistenceErrorHandling,
@@ -215,6 +217,22 @@ export class DexieNotificationRepository implements NotificationRepositoryPort {
 
       await this.table.bulkPut(updated);
     });
+  }
+
+  async delete(organizationId: OrganizationId, notificationId: NotificationId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, notificationId, 'Notification');
+  }
+
+  async deleteByIds(
+    organizationId: OrganizationId,
+    notificationIds: readonly NotificationId[],
+  ): Promise<number> {
+    return deleteManyOrganizationScopedByIds(
+      this.table,
+      organizationId,
+      notificationIds,
+      'Notification',
+    );
   }
 }
 

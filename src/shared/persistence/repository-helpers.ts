@@ -55,7 +55,7 @@ export async function saveManyOrganizationScopedEntities<
 
   await withPersistenceErrorHandling(`${resourceLabel}.saveMany`, async () => {
     const ids = entities.map((entity) => entity.id);
-    const existingRecords = await table.bulkGet(ids);
+    const existingRecords = await table.bulkGet([...ids]);
 
     for (const existing of existingRecords) {
       if (existing !== undefined) {
@@ -132,6 +132,46 @@ export async function deleteOrganizationScopedById<
 
     assertSameOrganization(organizationId, existing.organizationId, resourceLabel);
     await table.delete(id);
+  });
+}
+
+/**
+ * Deletes multiple organization-scoped entities by primary key only when every matching record
+ * belongs to `organizationId`. Throws `AuthorizationError` before deleting if any record
+ * belongs to a different organization.
+ */
+export async function deleteManyOrganizationScopedByIds<
+  TEntity extends OrganizationScoped,
+  TId extends string = string,
+>(
+  table: Table<TEntity, TId, TEntity>,
+  organizationId: OrganizationId,
+  ids: readonly TId[],
+  resourceLabel: string,
+): Promise<number> {
+  if (ids.length === 0) {
+    return 0;
+  }
+
+  return withPersistenceErrorHandling(`${resourceLabel}.deleteMany`, async () => {
+    const existingRecords = await table.bulkGet([...ids]);
+    const deletableIds: TId[] = [];
+
+    for (let index = 0; index < existingRecords.length; index++) {
+      const existing = existingRecords[index];
+      const id = ids[index];
+      if (existing !== undefined && id !== undefined) {
+        assertSameOrganization(organizationId, existing.organizationId, resourceLabel);
+        deletableIds.push(id);
+      }
+    }
+
+    if (deletableIds.length === 0) {
+      return 0;
+    }
+
+    await table.bulkDelete(deletableIds);
+    return deletableIds.length;
   });
 }
 

@@ -1,8 +1,19 @@
 export {
+  ONBOARDING_STEP_DEFINITIONS,
   asOnboardingProgressId,
+  assertCanSkipOnboardingStep,
+  assertValidOnboardingStepForRole,
   canSkipOnboardingStep,
+  computeOnboardingCompletionSummary,
+  getOnboardingStepsForRole,
+  type OnboardingCompletionSummary,
   type OnboardingProgress,
   type OnboardingProgressId,
   type OnboardingStepDefinition,
 } from './domain/onboarding';
 export type { OnboardingProgressRepositoryPort } from './application/ports/onboarding-repository.port';
+export type {
+  OnboardingActorProfileSnapshot,
+  OnboardingContextPort,
+  OnboardingOrganizationSnapshot,
+} from './application/ports/onboarding-context.port';

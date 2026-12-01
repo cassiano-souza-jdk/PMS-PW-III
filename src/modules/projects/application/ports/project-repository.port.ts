@@ -9,6 +9,7 @@ export interface ProjectRepositoryPort {
   ): Promise<readonly Project[]>;
   listByTeam(organizationId: OrganizationId, teamId: TeamId): Promise<readonly Project[]>;
   save(project: Project): Promise<void>;
+  delete(organizationId: OrganizationId, projectId: ProjectId): Promise<void>;
 }
 
 export interface ProjectMemberRepositoryPort {
@@ -24,4 +25,5 @@ export interface ProjectMemberRepositoryPort {
   listByUser(organizationId: OrganizationId, userId: UserId): Promise<readonly ProjectMember[]>;
   save(member: ProjectMember): Promise<void>;
   saveMany(organizationId: OrganizationId, members: readonly ProjectMember[]): Promise<void>;
+  deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number>;
 }

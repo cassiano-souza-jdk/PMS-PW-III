@@ -29,4 +29,10 @@ export interface BottleneckAlertRepositoryPort {
   ): Promise<readonly BottleneckAlert[]>;
   save(alert: BottleneckAlert): Promise<void>;
   saveMany(organizationId: OrganizationId, alerts: readonly BottleneckAlert[]): Promise<void>;
+  delete(organizationId: OrganizationId, alertId: BottleneckAlertId): Promise<void>;
+  deleteByIds(
+    organizationId: OrganizationId,
+    alertIds: readonly BottleneckAlertId[],
+  ): Promise<number>;
+  deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number>;
 }

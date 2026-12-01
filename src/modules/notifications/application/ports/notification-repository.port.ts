@@ -54,6 +54,11 @@ export interface NotificationRepositoryPort {
     recipientUserId: UserId,
     readAt: IsoDateTime,
   ): Promise<void>;
+  delete(organizationId: OrganizationId, notificationId: NotificationId): Promise<void>;
+  deleteByIds(
+    organizationId: OrganizationId,
+    notificationIds: readonly NotificationId[],
+  ): Promise<number>;
 }
 
 export interface NotificationPreferenceRepositoryPort {

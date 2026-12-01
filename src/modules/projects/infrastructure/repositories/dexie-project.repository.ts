@@ -6,6 +6,8 @@ import {
   type UserId,
 } from '@/shared/kernel';
 import {
+  deleteManyOrganizationScopedByIds,
+  deleteOrganizationScopedById,
   filterSoftDeleted,
   findOrganizationScopedById,
   saveManyOrganizationScopedEntities,
@@ -73,6 +75,10 @@ export class DexieProjectRepository implements ProjectRepositoryPort {
   async save(project: Project): Promise<void> {
     await saveOrganizationScopedEntity(this.table, project, 'Project');
   }
+
+  async delete(organizationId: OrganizationId, projectId: ProjectId): Promise<void> {
+    await deleteOrganizationScopedById(this.table, organizationId, projectId, 'Project');
+  }
 }
 
 export class DexieProjectMemberRepository implements ProjectMemberRepositoryPort {
@@ -127,5 +133,20 @@ export class DexieProjectMemberRepository implements ProjectMemberRepositoryPort
 
   async saveMany(organizationId: OrganizationId, members: readonly ProjectMember[]): Promise<void> {
     await saveManyOrganizationScopedEntities(this.table, organizationId, members, 'ProjectMember');
+  }
+
+  async deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number> {
+    return withPersistenceErrorHandling('ProjectMember.deleteByProject', async () => {
+      const records = await this.table
+        .where('[organizationId+projectId]')
+        .equals([organizationId, projectId])
+        .toArray();
+      return deleteManyOrganizationScopedByIds(
+        this.table,
+        organizationId,
+        records.map((member) => member.id),
+        'ProjectMember',
+      );
+    });
   }
 }

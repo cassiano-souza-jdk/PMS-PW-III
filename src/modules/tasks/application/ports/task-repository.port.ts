@@ -40,6 +40,9 @@ export interface TaskRepositoryPort {
   listByAssignee(organizationId: OrganizationId, assigneeId: UserId): Promise<readonly Task[]>;
   save(task: Task): Promise<void>;
   saveMany(organizationId: OrganizationId, tasks: readonly Task[]): Promise<void>;
+  delete(organizationId: OrganizationId, taskId: TaskId): Promise<void>;
+  deleteByIds(organizationId: OrganizationId, taskIds: readonly TaskId[]): Promise<number>;
+  deleteByProject(organizationId: OrganizationId, projectId: ProjectId): Promise<number>;
 }
 
 export interface TaskParticipantRepositoryPort {
@@ -52,6 +55,7 @@ export interface TaskParticipantRepositoryPort {
   listByTask(organizationId: OrganizationId, taskId: TaskId): Promise<readonly TaskParticipant[]>;
   listByUser(organizationId: OrganizationId, userId: UserId): Promise<readonly TaskParticipant[]>;
   save(participant: TaskParticipant): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface SubtaskRepositoryPort {
@@ -61,6 +65,7 @@ export interface SubtaskRepositoryPort {
   save(subtask: Subtask): Promise<void>;
   saveMany(organizationId: OrganizationId, subtasks: readonly Subtask[]): Promise<void>;
   delete(organizationId: OrganizationId, subtaskId: SubtaskId): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface TaskPauseRepositoryPort {
@@ -68,6 +73,7 @@ export interface TaskPauseRepositoryPort {
   /** Bulk organization-scoped read for Analytics (ADR-0014 §5), avoiding N+1 per task. */
   listByOrganization(organizationId: OrganizationId): Promise<readonly TaskPause[]>;
   save(pause: TaskPause): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface TaskExecutionCycleRepositoryPort {
@@ -82,6 +88,7 @@ export interface TaskExecutionCycleRepositoryPort {
     projectId: ProjectId,
   ): Promise<readonly TaskExecutionCycle[]>;
   save(cycle: TaskExecutionCycle): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface TaskCommentRepositoryPort {
@@ -96,6 +103,8 @@ export interface TaskCommentRepositoryPort {
     options?: { readonly includeDeleted?: boolean },
   ): Promise<readonly TaskComment[]>;
   save(comment: TaskComment): Promise<void>;
+  delete(organizationId: OrganizationId, commentId: TaskCommentId): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface TaskAttachmentRepositoryPort {
@@ -106,6 +115,7 @@ export interface TaskAttachmentRepositoryPort {
   listByTask(organizationId: OrganizationId, taskId: TaskId): Promise<readonly TaskAttachment[]>;
   save(attachment: TaskAttachment): Promise<void>;
   delete(organizationId: OrganizationId, attachmentId: AttachmentId): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }
 
 export interface TagRepositoryPort {
@@ -122,4 +132,5 @@ export interface TaskDeadlineHistoryRepositoryPort {
     taskId: TaskId,
   ): Promise<readonly TaskDeadlineHistoryEntry[]>;
   append(entry: TaskDeadlineHistoryEntry): Promise<void>;
+  deleteByTask(organizationId: OrganizationId, taskId: TaskId): Promise<number>;
 }

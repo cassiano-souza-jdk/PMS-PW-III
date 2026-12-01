@@ -790,6 +790,280 @@ describe(
       expect(pdfTabularTestResult?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
     });
 
+    it('blocks acyclic DAG violations in backups, trash, settings, onboarding and help and bans trash/help from operational/analytical modules (ADR-0016 §2)', async () => {
+      const backupsViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          "import { DEMO_SEED_VERSION } from '@/modules/demo';",
+          "import { normalizeEmail } from '@/modules/users';",
+          "import { NOTIFICATION_CATEGORIES } from '@/modules/notifications';",
+          "import { AUDIT_CATEGORIES } from '@/modules/audit';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          "import { REPORT_KINDS } from '@/modules/reports';",
+          'export const forbiddenBackupsImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  TRASH_ENTITY_TYPES,',
+          '  createDefaultOrganizationSettings,',
+          '  canSkipOnboardingStep,',
+          '  HELP_ENTRY_TYPES,',
+          '  DEMO_SEED_VERSION,',
+          '  normalizeEmail,',
+          '  NOTIFICATION_CATEGORIES,',
+          '  AUDIT_CATEGORIES,',
+          '  SEARCH_ENTITY_TYPES,',
+          '  REPORT_KINDS,',
+          '];',
+        ].join('\n'),
+        'src/modules/backups/application/violation-dag.ts',
+      );
+      const trashViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { TeamService } from '@/modules/teams';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { BOARD_COLUMN_ROLES } from '@/modules/kanban';",
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          "import { NOTIFICATION_CATEGORIES } from '@/modules/notifications';",
+          "import { AUDIT_CATEGORIES } from '@/modules/audit';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          'export const forbiddenTrashImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  TeamService,',
+          '  FEEDBACK_STATUSES,',
+          '  BOARD_COLUMN_ROLES,',
+          '  BACKUP_KINDS,',
+          '  createDefaultOrganizationSettings,',
+          '  canSkipOnboardingStep,',
+          '  HELP_ENTRY_TYPES,',
+          '  NOTIFICATION_CATEGORIES,',
+          '  AUDIT_CATEGORIES,',
+          '  SEARCH_ENTITY_TYPES,',
+          '];',
+        ].join('\n'),
+        'src/modules/trash/application/violation-dag.ts',
+      );
+      const settingsViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { ANALYTICS_PERIOD_PRESETS } from '@/modules/analytics';",
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          'export const forbiddenSettingsImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  FEEDBACK_STATUSES,',
+          '  ANALYTICS_PERIOD_PRESETS,',
+          '  BACKUP_KINDS,',
+          '  TRASH_ENTITY_TYPES,',
+          '  canSkipOnboardingStep,',
+          '  HELP_ENTRY_TYPES,',
+          '];',
+        ].join('\n'),
+        'src/modules/settings/application/violation-dag.ts',
+      );
+      const onboardingViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { TeamService } from '@/modules/teams';",
+          "import { normalizeEmail } from '@/modules/users';",
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          'export const forbiddenOnboardingImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  TeamService,',
+          '  normalizeEmail,',
+          '  BACKUP_KINDS,',
+          '  TRASH_ENTITY_TYPES,',
+          '  createDefaultOrganizationSettings,',
+          '  HELP_ENTRY_TYPES,',
+          '];',
+        ].join('\n'),
+        'src/modules/onboarding/application/violation-dag.ts',
+      );
+      const helpViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          'export const forbiddenHelpImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  FEEDBACK_STATUSES,',
+          '  BACKUP_KINDS,',
+          '  TRASH_ENTITY_TYPES,',
+          '  createDefaultOrganizationSettings,',
+          '  canSkipOnboardingStep,',
+          '  SEARCH_ENTITY_TYPES,',
+          '];',
+        ].join('\n'),
+        'src/modules/help/application/violation-dag.ts',
+      );
+      const authzPhase12Violations = await lintSnippet(
+        [
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          'export const forbiddenAuthzPhase12Imports = [',
+          '  BACKUP_KINDS,',
+          '  TRASH_ENTITY_TYPES,',
+          '  createDefaultOrganizationSettings,',
+          '  canSkipOnboardingStep,',
+          '  HELP_ENTRY_TYPES,',
+          '];',
+        ].join('\n'),
+        'src/modules/authorization/domain/violation-dag-phase12.ts',
+      );
+      const trashAndHelpBannedFrom = await Promise.all(
+        [
+          'tasks',
+          'projects',
+          'dependencies',
+          'impediments',
+          'bottlenecks',
+          'focus',
+          'feedback',
+          'analytics',
+          'reports',
+          'search',
+          'notifications',
+          'audit',
+        ].map((sourceModule) =>
+          lintSnippet(
+            [
+              "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+              "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+              'export const forbiddenPhase12Imports = [TRASH_ENTITY_TYPES, HELP_ENTRY_TYPES];',
+            ].join('\n'),
+            `src/modules/${sourceModule}/application/violation-dag-trash-help.ts`,
+          ),
+        ),
+      );
+
+      expect(
+        backupsViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(12);
+      expect(
+        trashViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(12);
+      expect(
+        settingsViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(8);
+      expect(
+        onboardingViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(8);
+      expect(
+        helpViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(8);
+      expect(
+        authzPhase12Violations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(5);
+      for (const messages of trashAndHelpBannedFrom) {
+        expect(
+          messages.filter((msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2),
+        ).toHaveLength(2);
+      }
+    });
+
+    it('allows legitimate backups, trash, settings, onboarding and help dependencies on authorization and @/shared/* and preserves test files (ADR-0016 §2)', async () => {
+      const validBackupsAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { computeSha256Hex } from '@/shared/kernel';",
+          'export const validBackupsImports = [PERMISSION_CODES, computeSha256Hex];',
+        ].join('\n'),
+        'src/modules/backups/application/valid-dag.ts',
+      );
+      const validTrashAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { asProjectId } from '@/shared/kernel';",
+          'export const validTrashImports = [PERMISSION_CODES, asProjectId];',
+        ].join('\n'),
+        'src/modules/trash/application/valid-dag.ts',
+      );
+      const validSettingsAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { asOrganizationId } from '@/shared/kernel';",
+          'export const validSettingsImports = [PERMISSION_CODES, asOrganizationId];',
+        ].join('\n'),
+        'src/modules/settings/application/valid-dag.ts',
+      );
+      const validOnboardingAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { ORGANIZATION_ROLES } from '@/shared/kernel';",
+          'export const validOnboardingImports = [PERMISSION_CODES, ORGANIZATION_ROLES];',
+        ].join('\n'),
+        'src/modules/onboarding/application/valid-dag.ts',
+      );
+      const validHelpDomainMessages = await lintSnippet(
+        [
+          "import { ORGANIZATION_ROLES } from '@/shared/kernel';",
+          'export const validHelpImports = [ORGANIZATION_ROLES];',
+        ].join('\n'),
+        'src/modules/help/domain/valid-dag.ts',
+      );
+
+      const realTestFiles = await Promise.all(
+        [
+          'src/shared/kernel/sha256.test.ts',
+          'src/modules/trash/domain/trash.test.ts',
+          'src/modules/help/domain/help.test.ts',
+          'src/modules/backups/domain/backup.test.ts',
+          'src/modules/settings/domain/organization-settings.test.ts',
+          'src/modules/onboarding/domain/onboarding.test.ts',
+        ].map((relPath) => eslint.lintFiles([path.resolve(WORKSPACE_ROOT, relPath)])),
+      );
+
+      expect(validBackupsAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validTrashAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validSettingsAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validOnboardingAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validHelpDomainMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      for (const [result] of realTestFiles) {
+        expect(result?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
+      }
+    });
+
     it('blocks circular dependencies between real files (import-x/no-cycle)', async () => {
       const [result] = await eslint.lintFiles([path.join(TMP_ALPHA_DIR, 'domain', 'cycle-a.ts')]);
       if (!result) {
