@@ -1,13 +1,23 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  GRANT_STATUSES,
+  PERMISSION_CODES,
+  PERMISSION_SCOPE_TYPES,
+  asDenyRuleId,
+  type ExplicitDenyRule,
+  type PermissionGrant,
+} from '@/modules/authorization';
 import { AuthorizationError, NotFoundError, ValidationError } from '@/shared/errors';
 import {
   MEMBERSHIP_STATUSES,
   ORGANIZATION_ROLES,
   asCorrelationId,
+  asGrantId,
   asIsoDateTime,
   asOrganizationId,
   asUserId,
+  assertActiveOrganizationMembership,
   type IsoDateTime,
   type MembershipStatus,
   type OrganizationId,
@@ -21,6 +31,7 @@ import {
   MONITORING_EXPORT_FORMAT_VERSION,
   TECHNICAL_LOG_LEVELS,
   TECHNICAL_LOG_SOURCES,
+  asTechnicalLogId,
 } from '../../domain/monitoring';
 import {
   createMonitoringDatabase,
@@ -42,6 +53,9 @@ const SUSPENDED_ADMIN_ID = asUserId('33333333-3333-4333-8333-333333333302');
 const MANAGER_USER_ID = asUserId('33333333-3333-4333-8333-333333333303');
 const MEMBER_USER_ID = asUserId('33333333-3333-4333-8333-333333333304');
 const ORG_B_ADMIN_ID = asUserId('33333333-3333-4333-8333-333333333305');
+const REMOVED_ADMIN_ID = asUserId('33333333-3333-4333-8333-333333333307');
+const EXPLICIT_DENY_ADMIN_ID = asUserId('33333333-3333-4333-8333-333333333308');
+const GRANTED_MEMBER_ID = asUserId('33333333-3333-4333-8333-333333333309');
 const MISSING_ORG_ID = asOrganizationId('44444444-4444-4444-8444-444444444444');
 
 function buildProfile(
@@ -49,6 +63,10 @@ function buildProfile(
   userId: UserId,
   role: OrganizationRole,
   membershipStatus: MembershipStatus = MEMBERSHIP_STATUSES.ACTIVE,
+  overrides: {
+    readonly grants?: readonly PermissionGrant[];
+    readonly explicitDenies?: readonly ExplicitDenyRule[];
+  } = {},
 ): MonitoringActorProfileSnapshot {
   return {
     organizationId,
@@ -59,8 +77,8 @@ function buildProfile(
     participatedProjectIds: [],
     managedTeamIds: [],
     memberTeamIds: [],
-    grants: [],
-    explicitDenies: [],
+    grants: overrides.grants ?? [],
+    explicitDenies: overrides.explicitDenies ?? [],
   };
 }
 
@@ -110,6 +128,64 @@ describe('MonitoringService — Validation, Redaction, RBAC/ABAC, Purge & Export
         `${ORG_B_ID}:${ORG_B_ADMIN_ID}`,
         buildProfile(ORG_B_ID, ORG_B_ADMIN_ID, ORGANIZATION_ROLES.ADMIN),
       ],
+      [
+        `${ORG_A_ID}:${REMOVED_ADMIN_ID}`,
+        buildProfile(
+          ORG_A_ID,
+          REMOVED_ADMIN_ID,
+          ORGANIZATION_ROLES.ADMIN,
+          MEMBERSHIP_STATUSES.REMOVED,
+        ),
+      ],
+      [
+        `${ORG_A_ID}:${EXPLICIT_DENY_ADMIN_ID}`,
+        buildProfile(
+          ORG_A_ID,
+          EXPLICIT_DENY_ADMIN_ID,
+          ORGANIZATION_ROLES.ADMIN,
+          MEMBERSHIP_STATUSES.ACTIVE,
+          {
+            explicitDenies: [
+              {
+                id: asDenyRuleId('66666666-6666-4666-8666-666666666601'),
+                organizationId: ORG_A_ID,
+                targetUserId: EXPLICIT_DENY_ADMIN_ID,
+                permission: PERMISSION_CODES.ORGANIZATION_SETTINGS_MANAGE,
+                scopeType: PERMISSION_SCOPE_TYPES.ORGANIZATION,
+                createdByUserId: ADMIN_USER_ID,
+                createdAt: fixedNow,
+                reason: 'Security freeze on monitoring settings',
+              },
+            ],
+          },
+        ),
+      ],
+      [
+        `${ORG_A_ID}:${GRANTED_MEMBER_ID}`,
+        buildProfile(
+          ORG_A_ID,
+          GRANTED_MEMBER_ID,
+          ORGANIZATION_ROLES.MEMBER,
+          MEMBERSHIP_STATUSES.ACTIVE,
+          {
+            grants: [
+              {
+                id: asGrantId('66666666-6666-4666-8666-666666666602'),
+                organizationId: ORG_A_ID,
+                granteeUserId: GRANTED_MEMBER_ID,
+                permission: PERMISSION_CODES.ORGANIZATION_SETTINGS_MANAGE,
+                scopeType: PERMISSION_SCOPE_TYPES.ORGANIZATION,
+                grantedByUserId: ADMIN_USER_ID,
+                grantedByRole: ORGANIZATION_ROLES.ADMIN,
+                grantedByHasSpecialAuthority: true,
+                grantedAt: fixedNow,
+                status: GRANT_STATUSES.ACTIVE,
+                reason: 'Attempted escalation to admin-only permission',
+              },
+            ],
+          },
+        ),
+      ],
     ]);
 
     const context: MonitoringContextPort = {
@@ -144,6 +220,7 @@ describe('MonitoringService — Validation, Redaction, RBAC/ABAC, Purge & Export
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     if (monitoringDb.isOpen()) {
       monitoringDb.close();
     }
@@ -318,5 +395,171 @@ describe('MonitoringService — Validation, Redaction, RBAC/ABAC, Purge & Export
     expect(recordedAudits[0]?.eventType).toBe('monitoring.logs.purged');
     expect(recordedAudits[1]?.category).toBe('EXPORT');
     expect(recordedAudits[1]?.eventType).toBe('monitoring.diagnostics.exported');
+  });
+
+  it('enforces exact 30-day TTL boundary on purgeExpiredLogs without deleting valid org or __GLOBAL__ logs', async () => {
+    // Exactly 30 days before fixedNow (2026-12-01T12:00:00.000Z) -> expiresAt === fixedNow -> expired
+    const exactBoundaryExpired = await service.recordTechnicalLog({
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.WARN,
+      source: TECHNICAL_LOG_SOURCES.LOGGER,
+      message: 'Boundary expired at 30d',
+      occurredAt: asIsoDateTime('2026-11-01T12:00:00.000Z'),
+    });
+    expect(exactBoundaryExpired.expiresAt).toBe('2026-12-01T12:00:00.000Z');
+
+    // 1 second inside 30-day retention window -> still valid
+    const boundaryStillValid = await service.recordTechnicalLog({
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.INFO,
+      source: TECHNICAL_LOG_SOURCES.PWA,
+      message: 'Boundary valid at 29d23h59m59s',
+      occurredAt: asIsoDateTime('2026-11-01T12:00:01.000Z'),
+    });
+    expect(boundaryStillValid.expiresAt).toBe('2026-12-01T12:00:01.000Z');
+
+    const validGlobalLog = await service.recordTechnicalLog({
+      organizationId: null,
+      level: TECHNICAL_LOG_LEVELS.WARN,
+      source: TECHNICAL_LOG_SOURCES.PWA,
+      message: 'Valid __GLOBAL__ log',
+      occurredAt: asIsoDateTime('2026-11-20T12:00:00.000Z'),
+    });
+
+    const validOrgBLog = await service.recordTechnicalLog({
+      organizationId: ORG_B_ID,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.NETWORK,
+      message: 'Valid Org B log',
+      occurredAt: asIsoDateTime('2026-11-25T12:00:00.000Z'),
+    });
+
+    const purgeResult = await service.purgeExpiredLogs(ADMIN_USER_ID, ORG_A_ID);
+    expect(purgeResult.expiredDeletedCount).toBe(1);
+    expect(purgeResult.totalDeletedCount).toBe(1);
+
+    const orgALogs = await service.listTechnicalLogs(ADMIN_USER_ID, ORG_A_ID, {
+      includeGlobalScope: true,
+    });
+    expect(orgALogs.items.map((entry) => entry.id)).toEqual([
+      validGlobalLog.id,
+      boundaryStillValid.id,
+    ]);
+    expect(orgALogs.items.some((entry) => entry.id === exactBoundaryExpired.id)).toBe(false);
+
+    const orgBLogs = await service.listTechnicalLogs(ORG_B_ADMIN_ID, ORG_B_ID);
+    expect(orgBLogs.items.map((entry) => entry.id)).toEqual([validOrgBLog.id]);
+  });
+
+  it('redacts password, token, cookie, authorization, secret, credential and sessionId on persistence, listing, and JSON export', async () => {
+    await service.recordTechnicalLog({
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.NETWORK,
+      message: 'Auth request failed',
+      context: {
+        password: 'raw-password-123',
+        token: 'raw-token-456',
+        cookie: 'pms_sid=super-secret-cookie',
+        authorization: 'Bearer raw-jwt-789',
+        secret: 'webhook-signing-secret',
+        credential: 'basic-cred-abc',
+        sessionId: 'sess-xyz-999',
+        refreshToken: 'refresh-tok-000',
+        safeHint: 'non-sensitive-diagnostic',
+      },
+    });
+
+    // Simulate a legacy/unredacted record already stored in IndexedDB to confirm defense-in-depth on read & export
+    const rawEntryId = asTechnicalLogId('77777777-7777-4777-8777-777777777701');
+    await monitoringDb.technicalLogs.add({
+      id: rawEntryId,
+      organizationScopeKey: ORG_A_ID,
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.WARN,
+      source: TECHNICAL_LOG_SOURCES.LOGGER,
+      message: 'Legacy raw entry',
+      occurredAt: asIsoDateTime('2026-11-30T10:00:00.000Z'),
+      expiresAt: asIsoDateTime('2026-12-30T10:00:00.000Z'),
+      context: {
+        password: 'legacy-password',
+        cookie: 'legacy-cookie',
+        authorization: 'Bearer legacy-bearer',
+        token: 'legacy-token',
+      },
+    });
+
+    const listed = await service.listTechnicalLogs(ADMIN_USER_ID, ORG_A_ID);
+    expect(listed.total).toBe(2);
+    for (const item of listed.items) {
+      expect(item.context?.password).toBe(REDACTED_VALUE);
+      expect(item.context?.token).toBe(REDACTED_VALUE);
+      expect(item.context?.cookie).toBe(REDACTED_VALUE);
+      expect(item.context?.authorization).toBe(REDACTED_VALUE);
+    }
+
+    const exported = await service.exportDiagnosticsJson(ADMIN_USER_ID, ORG_A_ID);
+    const serialized = JSON.stringify(exported);
+    expect(serialized).not.toContain('raw-password-123');
+    expect(serialized).not.toContain('raw-token-456');
+    expect(serialized).not.toContain('super-secret-cookie');
+    expect(serialized).not.toContain('raw-jwt-789');
+    expect(serialized).not.toContain('webhook-signing-secret');
+    expect(serialized).not.toContain('basic-cred-abc');
+    expect(serialized).not.toContain('sess-xyz-999');
+    expect(serialized).not.toContain('refresh-tok-000');
+    expect(serialized).not.toContain('legacy-password');
+    expect(serialized).not.toContain('legacy-cookie');
+    expect(serialized).not.toContain('legacy-bearer');
+    expect(serialized).not.toContain('legacy-token');
+    expect(serialized).toContain('non-sensitive-diagnostic');
+  });
+
+  it('enforces explicit deny override, denies admin-exclusive grants to MEMBER, degrades safely on QuotaExceededError, and enforces DN-08 #2 fail-closed membershipStatus', async () => {
+    // Explicit deny blocks ADMIN; PermissionGrant cannot override adminExclusiveRule for MEMBER
+    await expect(service.listTechnicalLogs(EXPLICIT_DENY_ADMIN_ID, ORG_A_ID)).rejects.toThrow(
+      AuthorizationError,
+    );
+    await expect(service.getDiagnosticsSnapshot(GRANTED_MEMBER_ID, ORG_A_ID)).rejects.toThrow(
+      AuthorizationError,
+    );
+
+    // DN-08 #2: SUSPENDED, REMOVED, and runtime-omitted membershipStatus fail closed
+    await expect(service.listTechnicalLogs(SUSPENDED_ADMIN_ID, ORG_A_ID)).rejects.toThrow(
+      AuthorizationError,
+    );
+    await expect(service.listTechnicalLogs(REMOVED_ADMIN_ID, ORG_A_ID)).rejects.toThrow(
+      AuthorizationError,
+    );
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: true,
+        organizationId: ORG_A_ID,
+        profile: {
+          organizationId: ORG_A_ID,
+          membershipStatus: undefined as unknown as MembershipStatus,
+        },
+      }),
+    ).toThrow(AuthorizationError);
+
+    // Non-destructive QuotaExceededError degradation via MonitoringService
+    const quotaError = new Error('QuotaExceededError');
+    quotaError.name = 'QuotaExceededError';
+    vi.spyOn(monitoringDb.technicalLogs, 'add').mockRejectedValue(quotaError);
+
+    const fallbackEntry = await service.recordTechnicalLog({
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.PERSISTENCE,
+      message: 'Buffered in memory during quota error',
+    });
+    expect(fallbackEntry.message).toBe('Buffered in memory during quota error');
+
+    const diagnostics = await service.getDiagnosticsSnapshot(ADMIN_USER_ID, ORG_A_ID);
+    expect(diagnostics.persistenceMode).toBe('MEMORY_FALLBACK');
+    expect(diagnostics.totalLogsInScope).toBe(1);
+
+    const listedAfterQuota = await service.listTechnicalLogs(ADMIN_USER_ID, ORG_A_ID);
+    expect(listedAfterQuota.items[0]?.id).toBe(fallbackEntry.id);
   });
 });
