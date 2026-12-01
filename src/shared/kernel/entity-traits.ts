@@ -94,7 +94,7 @@ export function assertSameOrganization(
 export interface OrganizationMembershipCheckInput<
   TProfile extends {
     readonly organizationId: OrganizationId;
-    readonly membershipStatus?: MembershipStatus;
+    readonly membershipStatus: MembershipStatus;
   },
 > {
   readonly organizationExists: boolean;
@@ -109,7 +109,7 @@ export interface OrganizationMembershipCheckInput<
 export function assertActiveOrganizationMembership<
   TProfile extends {
     readonly organizationId: OrganizationId;
-    readonly membershipStatus?: MembershipStatus;
+    readonly membershipStatus: MembershipStatus;
   },
 >(input: OrganizationMembershipCheckInput<TProfile>): TProfile {
   if (!input.organizationExists) {
@@ -130,7 +130,7 @@ export function assertActiveOrganizationMembership<
     });
   }
 
-  const status = input.profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE;
+  const status = input.profile.membershipStatus;
   if (status !== MEMBERSHIP_STATUSES.ACTIVE) {
     throw new AuthorizationError('Actor membership is not active in the target organization.', {
       details: {

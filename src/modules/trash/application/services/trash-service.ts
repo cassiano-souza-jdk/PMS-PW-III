@@ -9,7 +9,6 @@ import {
 } from '@/modules/authorization';
 import { ValidationError } from '@/shared/errors';
 import {
-  MEMBERSHIP_STATUSES,
   TRANSACTION_RESOURCES,
   asAuditEventId,
   asCorrelationId,
@@ -179,7 +178,7 @@ function toAuthorizationActor(
     organizationMembership: {
       organizationId: profile.organizationId,
       role: profile.role,
-      status: profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE,
+      status: profile.membershipStatus,
     },
     managedProjectIds: profile.managedProjectIds,
     participatedProjectIds: profile.participatedProjectIds,
