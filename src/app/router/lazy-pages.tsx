@@ -33,6 +33,7 @@ const BackupsPage = lazy(() => import('./pages/backups-page'));
 const TrashPage = lazy(() => import('./pages/trash-page'));
 const OnboardingPage = lazy(() => import('./pages/onboarding-page'));
 const HelpPage = lazy(() => import('./pages/help-page'));
+const MonitoringPage = lazy(() => import('./pages/monitoring-page'));
 
 export function LazyFoundationHomePage() {
   return (
@@ -286,6 +287,14 @@ export function LazyHelpPage() {
   return (
     <RouteSuspense>
       <HelpPage />
+    </RouteSuspense>
+  );
+}
+
+export function LazyMonitoringPage() {
+  return (
+    <RouteSuspense>
+      <MonitoringPage />
     </RouteSuspense>
   );
 }

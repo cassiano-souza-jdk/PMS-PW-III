@@ -15,6 +15,7 @@ import {
   LazyHelpPage,
   LazyInvitationsPage,
   LazyLoginPage,
+  LazyMonitoringPage,
   LazyNotFoundPage,
   LazyNotificationPreferencesPage,
   LazyNotificationsPage,
@@ -179,6 +180,10 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'help',
             element: <LazyHelpPage />,
+          },
+          {
+            path: 'monitoring',
+            element: <LazyMonitoringPage />,
           },
         ],
       },
