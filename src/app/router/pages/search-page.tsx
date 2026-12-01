@@ -121,12 +121,18 @@ export function SearchPage() {
   const normalizedUrlTerm = normalizeSearchTerm(urlFilters.term);
 
   const runSearchForFilters = useCallback(
-    async (targetFilters: SearchFilterState, targetQueryKey: string) => {
+    async (
+      targetFilters: SearchFilterState,
+      targetQueryKey: string,
+      options: { readonly clearFeedback?: boolean } = {},
+    ) => {
       if (user === null || activeOrganization === null || !canExecuteSearch) {
         return;
       }
 
-      setFeedback(null);
+      if (options.clearFeedback !== false) {
+        setFeedback(null);
+      }
       try {
         const searchResult = await services.search.search(user.id, activeOrganization.id, {
           term: targetFilters.term,
@@ -394,6 +400,7 @@ export function SearchPage() {
       await runSearchForFilters(
         urlFilters,
         `${buildSearchQueryKey(user.id, activeOrganization.id, urlFilters)}:${nextNonce}`,
+        { clearFeedback: false },
       );
     } catch (error) {
       setFeedback({

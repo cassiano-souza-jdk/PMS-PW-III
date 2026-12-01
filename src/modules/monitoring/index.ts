@@ -1,4 +1,5 @@
 export {
+  DEFAULT_MONITORING_PAGE_SIZE,
   GLOBAL_MONITORING_SCOPE_KEY,
   MAX_TECHNICAL_LOG_RECORDS,
   MONITORING_DATABASE_NAME,
@@ -11,23 +12,37 @@ export {
   asTechnicalLogId,
   assertValidMonitoringQueryFilters,
   computeLogExpiresAt,
-  isTechnicalLogExpired,
+  createMonitoringExportBlobResult,
   isTechnicalLogLevel,
   isTechnicalLogSource,
   resolveOrganizationScopeKey,
-  selectExpiredTechnicalLogs,
+  toTechnicalLogFilters,
+  triggerMonitoringExportDownload,
   truncateSafeText,
+  type ExportDiagnosticsInput,
   type MonitoringDiagnosticsSnapshot,
+  type MonitoringExportBlobResult,
+  type MonitoringExportMetadata,
+  type MonitoringFilterFormState,
+  type MonitoringPaginatedLogsResult,
+  type MonitoringPaginationState,
+  type MonitoringPanelFeedback,
   type MonitoringPersistenceMode,
+  type MonitoringPurgeResult,
   type MonitoringServiceWorkerStatus,
   type MonitoringStorageEstimate,
+  type PurgeMonitoringLogsInput,
+  type PurgeMonitoringLogsResult,
+  type RecordTechnicalLogInput,
   type TechnicalLogEntry,
   type TechnicalLogExportEnvelope,
   type TechnicalLogFilters,
   type TechnicalLogId,
   type TechnicalLogLevel,
   type TechnicalLogSource,
-} from './domain/monitoring';
+} from './application/contracts';
+
+export { isTechnicalLogExpired, selectExpiredTechnicalLogs } from './domain/monitoring';
 
 export type {
   MonitoringActorProfileSnapshot,
@@ -40,9 +55,5 @@ export type { TechnicalLogRepositoryPort } from './application/ports/monitoring-
 
 export {
   MonitoringService,
-  type ExportDiagnosticsInput,
   type MonitoringServiceDependencies,
-  type PurgeMonitoringLogsInput,
-  type PurgeMonitoringLogsResult,
-  type RecordTechnicalLogInput,
 } from './application/services/monitoring-service';

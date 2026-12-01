@@ -12,9 +12,17 @@ export interface ErrorBoundaryFallbackRenderProps {
   readonly reset: () => void;
 }
 
+export interface ErrorBoundaryCapturedError {
+  readonly error: AppError;
+  readonly errorName: string;
+  readonly code: AppError['code'];
+  readonly hasComponentStack: boolean;
+}
+
 export interface ErrorBoundaryProps {
   readonly children: ReactNode;
   readonly logger?: Logger;
+  readonly onCapturedError?: (captured: ErrorBoundaryCapturedError) => void;
   readonly onReset?: () => void;
   readonly fallback?: (props: ErrorBoundaryFallbackRenderProps) => ReactNode;
 }
@@ -98,11 +106,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     const normalized = normalizeError(error);
+    const hasComponentStack = Boolean(errorInfo.componentStack);
     this.props.logger?.error('Unhandled UI error captured by ErrorBoundary', {
       code: normalized.code,
       errorName: normalized.name,
-      hasComponentStack: Boolean(errorInfo.componentStack),
+      hasComponentStack,
     });
+    try {
+      this.props.onCapturedError?.({
+        error: normalized,
+        errorName: normalized.name,
+        code: normalized.code,
+        hasComponentStack,
+      });
+    } catch {
+      // Never propagate telemetry failures from ErrorBoundary.
+    }
   }
 
   private readonly handleReset = (): void => {
