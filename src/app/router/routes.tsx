@@ -4,6 +4,7 @@ import {
   LazyAcceptInvitationPage,
   LazyAnalyticsPage,
   LazyAuditPage,
+  LazyBackupsPage,
   LazyBottlenecksPage,
   LazyDemoPage,
   LazyFeedbackDetailPage,
@@ -11,11 +12,13 @@ import {
   LazyFeedbackPage,
   LazyFocusPage,
   LazyFoundationHomePage,
+  LazyHelpPage,
   LazyInvitationsPage,
   LazyLoginPage,
   LazyNotFoundPage,
   LazyNotificationPreferencesPage,
   LazyNotificationsPage,
+  LazyOnboardingPage,
   LazyOrganizationSettingsPage,
   LazyOrganizationsPage,
   LazyPermissionsPage,
@@ -29,6 +32,7 @@ import {
   LazySearchPage,
   LazyTaskDetailPage,
   LazyTeamsPage,
+  LazyTrashPage,
 } from './lazy-pages';
 import { RequireAuth } from './require-auth';
 
@@ -159,6 +163,22 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'settings',
             element: <LazyOrganizationSettingsPage />,
+          },
+          {
+            path: 'backups',
+            element: <LazyBackupsPage />,
+          },
+          {
+            path: 'trash',
+            element: <LazyTrashPage />,
+          },
+          {
+            path: 'onboarding',
+            element: <LazyOnboardingPage />,
+          },
+          {
+            path: 'help',
+            element: <LazyHelpPage />,
           },
         ],
       },
