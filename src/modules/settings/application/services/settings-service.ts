@@ -46,6 +46,12 @@ export interface UpdateOrganizationSettingsServiceInput extends OrganizationSett
   readonly correlationId?: CorrelationId;
 }
 
+export interface EffectiveAttachmentLimits {
+  readonly maxAttachmentSizeBytes: number;
+  readonly maxContextAttachmentsSizeBytes: number;
+  readonly maxAttachmentsPerContext: number;
+}
+
 export interface SettingsServiceDependencies {
   readonly organizationSettings: OrganizationSettingsRepositoryPort;
   readonly context: SettingsContextPort;
@@ -187,10 +193,10 @@ export class SettingsService {
     return asCorrelationId(this.nextUuid());
   }
 
-  async getEffectivePolicyConfig(
+  private async loadMemberEffectiveSettings(
     actorUserId: UserId,
     organizationId: OrganizationId,
-  ): Promise<AuthorizationPolicyConfig> {
+  ): Promise<OrganizationSettings> {
     const validatedActorId = asUserId(actorUserId, 'actorUserId');
     const validatedOrgId = asOrganizationId(organizationId, 'organizationId');
     const now = this.now();
@@ -217,8 +223,28 @@ export class SettingsService {
       context: { now },
     });
 
-    const settings = persistedSettings ?? createDefaultOrganizationSettings(validatedOrgId, now);
+    return persistedSettings ?? createDefaultOrganizationSettings(validatedOrgId, now);
+  }
+
+  async getEffectivePolicyConfig(
+    actorUserId: UserId,
+    organizationId: OrganizationId,
+  ): Promise<AuthorizationPolicyConfig> {
+    const settings = await this.loadMemberEffectiveSettings(actorUserId, organizationId);
     return Object.freeze(toAuthorizationPolicyConfig(settings));
+  }
+
+  async getEffectiveAttachmentLimits(
+    actorUserId: UserId,
+    organizationId: OrganizationId,
+  ): Promise<EffectiveAttachmentLimits> {
+    const settings = await this.loadMemberEffectiveSettings(actorUserId, organizationId);
+    const defaults = settings.pendingPermissionDefaults;
+    return Object.freeze({
+      maxAttachmentSizeBytes: defaults.maxAttachmentSizeBytes,
+      maxContextAttachmentsSizeBytes: defaults.maxContextAttachmentsSizeBytes,
+      maxAttachmentsPerContext: defaults.maxAttachmentsPerContext,
+    });
   }
 
   async getOrganizationSettings(

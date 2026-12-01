@@ -11,6 +11,21 @@ export {
   type TrashPurgePreconditionInput,
   type TrashRestorePreconditionInput,
 } from './domain/trash';
+export {
+  TRASH_PURGE_ERROR_REASONS,
+  TRASH_RESTORE_ERROR_REASONS,
+  TRASH_VIEW_SCOPES,
+  deriveTrashItemActionCapabilities,
+  type TrashFilterState,
+  type TrashItemActionCapabilities,
+  type TrashPanelFeedback,
+  type TrashProjectOption,
+  type TrashPurgeConfirmationState,
+  type TrashPurgeErrorReason,
+  type TrashRestoreErrorReason,
+  type TrashScopeBannerState,
+  type TrashViewScope,
+} from './application/contracts';
 
 export type {
   TrashActorProfileSnapshot,

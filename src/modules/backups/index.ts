@@ -11,6 +11,25 @@ export {
   type BackupExportEnvelope,
   type BackupKind,
 } from './domain/backup';
+export {
+  BACKUP_KIND_LIST,
+  BACKUP_PREVIEW_ERROR_REASONS,
+  BACKUP_REINFORCED_TARGETS,
+  BACKUP_RETENTION_POLICY_SUMMARY,
+  createBackupExportBlobResult,
+  toBackupListItemView,
+  type BackupExportBlobResult,
+  type BackupExportMetadata,
+  type BackupListFilterState,
+  type BackupListItemView,
+  type BackupPanelFeedback,
+  type BackupPreviewErrorReason,
+  type BackupPreviewState,
+  type BackupReinforcedConfirmationState,
+  type BackupReinforcedConfirmationTarget,
+  type BackupRetentionPolicySummary,
+  type DemoMaintenancePanelState,
+} from './application/contracts';
 export type { BackupRepositoryPort } from './application/ports/backup-repository.port';
 export type {
   BackupActorProfileSnapshot,

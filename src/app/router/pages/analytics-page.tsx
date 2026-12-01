@@ -17,22 +17,14 @@ import {
   type UpdateCalibrationSettingsInput,
 } from '@/modules/analytics';
 import { AnalyticsPanel } from '@/modules/analytics/presentation';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type { ProjectListItem } from '@/modules/projects';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import type { MessageId } from '@/shared/i18n';
-import {
-  asEntityId,
-  asIsoDateTime,
-  asProjectId,
-  isUuid,
-  type DateRange,
-  type ProjectId,
-} from '@/shared/kernel';
+import { asEntityId, asProjectId, isUuid, type DateRange, type ProjectId } from '@/shared/kernel';
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
@@ -42,7 +34,7 @@ interface LoadedAnalyticsState {
   readonly overview: AnalyticsOverview | null;
   readonly preferenceResult: DashboardPreferenceResult | null;
   readonly calibrationSettings: AnalyticsCalibrationSettingsView | null;
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -52,7 +44,7 @@ const INITIAL_ANALYTICS_STATE: LoadedAnalyticsState = {
   overview: null,
   preferenceResult: null,
   calibrationSettings: null,
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
@@ -75,7 +67,7 @@ function buildAnalyticsProjectResource(project: ProjectListItem) {
 export function AnalyticsPage() {
   const intl = useIntl();
   const { projectId: routeProjectIdParam } = useParams<{ readonly projectId?: string }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -154,7 +146,7 @@ export function AnalyticsPage() {
         overview: null,
         preferenceResult: null,
         calibrationSettings: null,
-        settings: null,
+        policyConfig: null,
         errorMessageId: null,
       };
     }
@@ -162,17 +154,14 @@ export function AnalyticsPage() {
     const actorUserId = user.id;
     const targetOrgId = activeOrganization.id;
 
-    const [projectsList, persistedSettings] = await Promise.all([
+    const [projectsList, policyConfig] = await Promise.all([
       services.projects
         .listProjects(actorUserId, targetOrgId, { includeArchived: true })
         .catch(() => []),
-      repositories.settings.organizationSettings.findByOrganization(targetOrgId).catch(() => null),
+      services.settings
+        .getEffectivePolicyConfig(actorUserId, targetOrgId)
+        .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
     ]);
-
-    const effectiveSettings =
-      persistedSettings ??
-      createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
-    const policyConfig = toAuthorizationPolicyConfig(effectiveSettings);
 
     const canManageCalibration =
       activeOrganization.role === 'ADMIN' &&
@@ -223,7 +212,7 @@ export function AnalyticsPage() {
       overview: overviewResult,
       preferenceResult,
       calibrationSettings: calibrationResult,
-      settings: effectiveSettings,
+      policyConfig,
       errorMessageId: null,
     };
   }, [
@@ -234,9 +223,9 @@ export function AnalyticsPage() {
     customRange,
     effectiveSelectedProjectId,
     preset,
-    repositories.settings.organizationSettings,
     services.analytics,
     services.projects,
+    services.settings,
     user,
   ]);
 
@@ -268,7 +257,7 @@ export function AnalyticsPage() {
           overview: null,
           preferenceResult: null,
           calibrationSettings: null,
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -357,7 +346,7 @@ export function AnalyticsPage() {
     );
   }
 
-  if (loadErrorMessageId !== null || state.settings === null) {
+  if (loadErrorMessageId !== null || state.policyConfig === null) {
     const resolvedErrorId = loadErrorMessageId ?? 'errors.NOT_FOUND';
     const isUnauthorized = resolvedErrorId === 'errors.AUTHORIZATION_ERROR';
     return (
@@ -376,7 +365,7 @@ export function AnalyticsPage() {
     );
   }
 
-  const policyConfig = toAuthorizationPolicyConfig(state.settings);
+  const policyConfig = state.policyConfig;
   const projectOptions: readonly AnalyticsProjectOption[] = state.accessibleProjects
     .filter((project) =>
       can(

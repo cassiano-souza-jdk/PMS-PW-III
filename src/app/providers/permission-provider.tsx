@@ -11,7 +11,6 @@ import {
   type MyActiveAccessRules,
   type PermissionCode,
 } from '@/modules/authorization';
-import { createDefaultOrganizationSettings, toAuthorizationPolicyConfig } from '@/modules/settings';
 import { asIsoDateTime } from '@/shared/kernel';
 import { useAuth } from './auth-context';
 import { useOrganization } from './organization-context';
@@ -54,7 +53,7 @@ const INITIAL_RULES_STATE: LoadedPermissionRulesState = {
  * A autorização definitiva permanece obrigatória nos casos de uso de aplicação.
  */
 export function PermissionProvider({ children }: PermissionProviderProps) {
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { isAuthenticated, user } = useAuth();
   const { activeOrganization } = useOrganization();
 
@@ -80,19 +79,15 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
 
     async function syncActiveRules() {
       try {
-        const [rules, settings] = await Promise.all([
+        const [rules, policyConfig] = await Promise.all([
           services.authorization.listMyActiveAccessRules(targetUserId, targetOrgId),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
+          services.settings
+            .getEffectivePolicyConfig(targetUserId, targetOrgId)
+            .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
         ]);
         if (!isActive) {
           return;
         }
-        const nowIso = asIsoDateTime(new Date().toISOString());
-        const policyConfig = toAuthorizationPolicyConfig(
-          settings ?? createDefaultOrganizationSettings(targetOrgId, nowIso),
-        );
         setRulesState({
           contextKey: targetKey,
           rules,
@@ -116,13 +111,7 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
     return () => {
       isActive = false;
     };
-  }, [
-    activeOrgId,
-    authenticatedUserId,
-    contextKey,
-    repositories.settings.organizationSettings,
-    services.authorization,
-  ]);
+  }, [activeOrgId, authenticatedUserId, contextKey, services.authorization, services.settings]);
 
   const refreshPermissions = useCallback(async (): Promise<void> => {
     if (authenticatedUserId === null || activeOrgId === null || contextKey === null) {
@@ -133,16 +122,12 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
     const targetKey = contextKey;
     setIsRefreshing(true);
     try {
-      const [rules, settings] = await Promise.all([
+      const [rules, policyConfig] = await Promise.all([
         services.authorization.listMyActiveAccessRules(authenticatedUserId, activeOrgId),
-        repositories.settings.organizationSettings
-          .findByOrganization(activeOrgId)
-          .catch(() => null),
+        services.settings
+          .getEffectivePolicyConfig(authenticatedUserId, activeOrgId)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
       ]);
-      const nowIso = asIsoDateTime(new Date().toISOString());
-      const policyConfig = toAuthorizationPolicyConfig(
-        settings ?? createDefaultOrganizationSettings(activeOrgId, nowIso),
-      );
       setRulesState({
         contextKey: targetKey,
         rules,
@@ -157,13 +142,7 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
     } finally {
       setIsRefreshing(false);
     }
-  }, [
-    activeOrgId,
-    authenticatedUserId,
-    contextKey,
-    repositories.settings.organizationSettings,
-    services.authorization,
-  ]);
+  }, [activeOrgId, authenticatedUserId, contextKey, services.authorization, services.settings]);
 
   // Reset imediato ao trocar activeOrganizationId ou fazer logout (sem flash cross-org — ADR-0009 §4)
   const effectiveRules = useMemo<MyActiveAccessRules>(() => {
@@ -269,9 +248,11 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
       activeGrants: effectiveRules.grants,
       activeDenyRules: effectiveRules.explicitDenies,
       scopeSummary,
+      policyConfig: effectivePolicyConfig,
     }),
     [
       can,
+      effectivePolicyConfig,
       effectiveRules.explicitDenies,
       effectiveRules.grants,
       evaluate,

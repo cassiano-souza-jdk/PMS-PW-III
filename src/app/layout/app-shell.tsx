@@ -32,10 +32,17 @@ import {
   type NotificationCategory,
   type NotificationPriority,
 } from '@/modules/notifications';
+import { toOnboardingChecklistView, type OnboardingStateView } from '@/modules/onboarding';
 import type { ResolveSearchResultAccessInput, SearchQuery } from '@/modules/search';
 import { GlobalSearchModal } from '@/modules/search/presentation';
 import type { MessageId } from '@/shared/i18n';
-import { asProjectId, asTeamId, type NotificationId, type OrganizationRole } from '@/shared/kernel';
+import {
+  asEntityId,
+  asProjectId,
+  asTeamId,
+  type NotificationId,
+  type OrganizationRole,
+} from '@/shared/kernel';
 import { Alert, AlertDescription, Badge, Button, cn } from '@/shared/ui';
 
 interface ThemeOption {
@@ -73,6 +80,11 @@ const NOTIFICATION_PRIORITY_LABEL_ID: Record<NotificationPriority, MessageId> = 
   CRITICAL: 'notifications.priorities.CRITICAL',
 };
 
+interface LoadedOnboardingBannerState {
+  readonly contextKey: string;
+  readonly state: OnboardingStateView;
+}
+
 function navLinkClassName({ isActive }: { readonly isActive: boolean }): string {
   return cn(
     'inline-flex min-h-[44px] items-center rounded-md px-3 py-2 text-sm font-medium transition-colors',
@@ -96,7 +108,7 @@ export function AppShell() {
     isDemoOrganization,
     selectOrganization,
   } = useOrganization();
-  const { activeGrants, can, scopeSummary } = usePermission();
+  const { activeDenyRules, activeGrants, can, policyConfig, scopeSummary } = usePermission();
   const {
     unreadCount,
     recentNotifications,
@@ -110,6 +122,9 @@ export function AppShell() {
   const [searchOpenForKey, setSearchOpenForKey] = useState<string | null>(null);
   const [popoverAccessDenied, setPopoverAccessDenied] = useState<boolean>(false);
   const [busyNotificationId, setBusyNotificationId] = useState<NotificationId | null>(null);
+  const [onboardingBannerState, setOnboardingBannerState] =
+    useState<LoadedOnboardingBannerState | null>(null);
+  const [isDismissingOnboarding, setIsDismissingOnboarding] = useState<boolean>(false);
 
   const bellButtonRef = useRef<HTMLButtonElement | null>(null);
   const popoverWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -285,12 +300,141 @@ export function AppShell() {
         return false;
       }));
 
+  const canViewBackups =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    can(PERMISSION_CODES.BACKUP_VIEW, {
+      kind: 'BACKUP',
+      id: asEntityId(activeOrganization.id),
+      exists: true,
+      organizationId: activeOrganization.id,
+    });
+
+  const hasTrashOrgLevelDeny = activeDenyRules.some(
+    (deny) =>
+      deny.scopeType === 'ORGANIZATION' &&
+      (deny.permission === '*' || deny.permission === PERMISSION_CODES.TRASH_VIEW),
+  );
+
+  const canViewTrash =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    (can(PERMISSION_CODES.TRASH_VIEW, {
+      kind: 'TRASH',
+    }) ||
+      scopeSummary.managedProjectIds.some((projectId) =>
+        can(PERMISSION_CODES.TRASH_VIEW, {
+          kind: 'TRASH',
+          projectId,
+        }),
+      ) ||
+      (policyConfig.allowMemberTrashAccess &&
+        !hasTrashOrgLevelDeny &&
+        (scopeSummary.participatedProjectIds.length === 0 ||
+          scopeSummary.participatedProjectIds.some((projectId) =>
+            can(PERMISSION_CODES.TRASH_VIEW, {
+              kind: 'TRASH',
+              projectId,
+              createdBy: user.id,
+            }),
+          ))) ||
+      activeGrants.some((grant) => {
+        if (grant.permission !== PERMISSION_CODES.TRASH_VIEW) {
+          return false;
+        }
+        if (grant.scopeType === 'PROJECT' && grant.scopeId !== undefined) {
+          return can(PERMISSION_CODES.TRASH_VIEW, {
+            kind: 'TRASH',
+            projectId: asProjectId(grant.scopeId),
+          });
+        }
+        return can(PERMISSION_CODES.TRASH_VIEW, {
+          kind: 'TRASH',
+        });
+      }));
+
+  const canViewOnboardingAndHelp = isAuthenticated && user !== null && activeOrganization !== null;
+
   const isNotificationsOpen =
     canViewNotifications &&
     sessionContextKey !== null &&
     notificationsOpenForKey === sessionContextKey;
   const isSearchModalOpen =
     canExecuteSearch && sessionContextKey !== null && searchOpenForKey === sessionContextKey;
+
+  useEffect(() => {
+    if (sessionContextKey === null || user === null || activeOrganization === null) {
+      return;
+    }
+
+    let isActive = true;
+    const targetKey = sessionContextKey;
+    const targetUserId = user.id;
+    const targetOrgId = activeOrganization.id;
+
+    async function loadOnboardingBanner() {
+      try {
+        const onboardingState = await services.onboarding.getOnboardingState(
+          targetUserId,
+          targetOrgId,
+        );
+        if (!isActive) {
+          return;
+        }
+        setOnboardingBannerState({
+          contextKey: targetKey,
+          state: onboardingState,
+        });
+      } catch {
+        if (!isActive) {
+          return;
+        }
+        setOnboardingBannerState(null);
+      }
+    }
+
+    void loadOnboardingBanner();
+
+    return () => {
+      isActive = false;
+    };
+  }, [activeOrganization, services.onboarding, sessionContextKey, user]);
+
+  const activeOnboardingView =
+    sessionContextKey !== null &&
+    onboardingBannerState !== null &&
+    onboardingBannerState.contextKey === sessionContextKey
+      ? toOnboardingChecklistView(onboardingBannerState.state)
+      : null;
+  const showOnboardingBanner =
+    activeOnboardingView !== null && activeOnboardingView.shouldShowBanner;
+
+  const handleDismissOnboarding = async () => {
+    if (
+      user === null ||
+      activeOrganization === null ||
+      sessionContextKey === null ||
+      isDismissingOnboarding
+    ) {
+      return;
+    }
+    const targetKey = sessionContextKey;
+    setIsDismissingOnboarding(true);
+    try {
+      const updatedState = await services.onboarding.dismissOnboarding(
+        user.id,
+        activeOrganization.id,
+      );
+      setOnboardingBannerState({
+        contextKey: targetKey,
+        state: updatedState,
+      });
+    } finally {
+      setIsDismissingOnboarding(false);
+    }
+  };
 
   const closeNotificationsPopover = useCallback((restoreFocus: boolean) => {
     setNotificationsOpenForKey(null);
@@ -633,6 +777,34 @@ export function AppShell() {
                           {intl.formatMessage({ id: 'nav.settings' })}
                         </NavLink>
                       </li>
+                    ) : null}
+                    {canViewBackups ? (
+                      <li>
+                        <NavLink to="/backups" className={navLinkClassName}>
+                          {intl.formatMessage({ id: 'nav.backups' })}
+                        </NavLink>
+                      </li>
+                    ) : null}
+                    {canViewTrash ? (
+                      <li>
+                        <NavLink to="/trash" className={navLinkClassName}>
+                          {intl.formatMessage({ id: 'nav.trash' })}
+                        </NavLink>
+                      </li>
+                    ) : null}
+                    {canViewOnboardingAndHelp ? (
+                      <>
+                        <li>
+                          <NavLink to="/onboarding" className={navLinkClassName}>
+                            {intl.formatMessage({ id: 'nav.onboarding' })}
+                          </NavLink>
+                        </li>
+                        <li>
+                          <NavLink to="/help" className={navLinkClassName}>
+                            {intl.formatMessage({ id: 'nav.help' })}
+                          </NavLink>
+                        </li>
+                      </>
                     ) : null}
                   </>
                 ) : (
@@ -993,6 +1165,54 @@ export function AppShell() {
           </div>
         </div>
       </header>
+
+      {showOnboardingBanner && activeOnboardingView !== null ? (
+        <div
+          role="region"
+          aria-label={intl.formatMessage({ id: 'onboardingBanner.regionLabel' })}
+          className="border-b bg-muted/60 text-foreground"
+        >
+          <div className="container flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Badge variant="secondary">
+                {intl.formatMessage({ id: 'onboardingBanner.badge' })}
+              </Badge>
+              <span className="font-semibold">
+                {intl.formatMessage(
+                  { id: 'onboardingBanner.progress' },
+                  {
+                    resolved: activeOnboardingView.summary.resolvedCount,
+                    total: activeOnboardingView.summary.totalCount,
+                    role: activeRoleLabel,
+                  },
+                )}
+              </span>
+              <span className="hidden text-xs text-muted-foreground md:inline">
+                {intl.formatMessage({ id: 'onboardingBanner.description' })}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/onboarding"
+                className="inline-flex min-h-[44px] items-center rounded-md border border-input bg-background px-3 py-1.5 text-xs font-semibold text-foreground underline-offset-4 hover:bg-accent hover:text-accent-foreground hover:underline"
+              >
+                {intl.formatMessage({ id: 'onboardingBanner.openAction' })}
+              </Link>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isDismissingOnboarding}
+                onClick={() => void handleDismissOnboarding()}
+                className="min-h-[44px]"
+              >
+                {intl.formatMessage({ id: 'onboardingBanner.dismissAction' })}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <main id="main-content" tabIndex={-1} className="container flex-1 py-8 focus:outline-none">
         <Outlet />

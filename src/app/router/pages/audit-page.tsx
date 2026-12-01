@@ -16,17 +16,15 @@ import {
   type AuditViewScope,
 } from '@/modules/audit';
 import { AuditTrailPanel, triggerAuditBlobDownload } from '@/modules/audit/presentation';
-import { PERMISSION_CODES } from '@/modules/authorization';
 import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import { APP_ERROR_CODES, isAppError } from '@/shared/errors';
 import {
   SYSTEM_ACTOR_ID,
   asEntityId,
-  asIsoDateTime,
   asProjectId,
   isUuid,
   type AuditEventId,
@@ -45,7 +43,7 @@ interface LoadedAuditState {
   readonly actorOptions: readonly AuditActorOption[];
   readonly lockedProjectOption: AuditProjectScopeOption | null;
   readonly paginatedResult: AuditPaginatedResult | null;
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
 }
 
 const INITIAL_AUDIT_STATE: LoadedAuditState = {
@@ -56,7 +54,7 @@ const INITIAL_AUDIT_STATE: LoadedAuditState = {
   actorOptions: [],
   lockedProjectOption: null,
   paginatedResult: null,
-  settings: null,
+  policyConfig: null,
 };
 
 function buildFiltersSignature(filters: AuditFilterFormState): string {
@@ -76,7 +74,7 @@ function buildFiltersSignature(filters: AuditFilterFormState): string {
 export function AuditPage() {
   const intl = useIntl();
   const { projectId: routeProjectIdParam } = useParams<{ readonly projectId?: string }>();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { activeGrants, can, scopeSummary } = usePermission();
@@ -117,20 +115,15 @@ export function AuditPage() {
     const targetKey = contextKey;
 
     async function load() {
-      const [projectsList, orgMembers, persistedSettings] = await Promise.all([
+      const [projectsList, orgMembers, policyConfig] = await Promise.all([
         services.projects
           .listProjects(actorUserId, targetOrgId, { includeArchived: true })
           .catch(() => []),
         services.organizations.listOrganizationMembers(actorUserId, targetOrgId).catch(() => []),
-        repositories.settings.organizationSettings
-          .findByOrganization(targetOrgId)
-          .catch(() => null),
+        services.settings
+          .getEffectivePolicyConfig(actorUserId, targetOrgId)
+          .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
       ]);
-
-      const effectiveSettings =
-        persistedSettings ??
-        createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
-      const policyConfig = toAuthorizationPolicyConfig(effectiveSettings);
 
       const canOrgView = can(
         PERMISSION_CODES.AUDIT_ORGANIZATION_VIEW,
@@ -307,7 +300,7 @@ export function AuditPage() {
           actorOptions: [],
           lockedProjectOption,
           paginatedResult: null,
-          settings: effectiveSettings,
+          policyConfig,
         });
         return;
       }
@@ -349,7 +342,7 @@ export function AuditPage() {
           ),
           lockedProjectOption,
           paginatedResult,
-          settings: effectiveSettings,
+          policyConfig,
         });
       } catch (error) {
         if (!isActive) {
@@ -364,7 +357,7 @@ export function AuditPage() {
             actorOptions: [],
             lockedProjectOption,
             paginatedResult: null,
-            settings: effectiveSettings,
+            policyConfig,
           });
           return;
         }
@@ -383,7 +376,7 @@ export function AuditPage() {
             pageSize: AUDIT_PAGE_SIZE,
             totalPages: 1,
           },
-          settings: effectiveSettings,
+          policyConfig,
         });
         setFeedback({
           type: 'destructive',
@@ -406,11 +399,11 @@ export function AuditPage() {
     intl,
     isProjectRoute,
     page,
-    repositories.settings.organizationSettings,
     scopeSummary.managedProjectIds,
     services.audit,
     services.organizations,
     services.projects,
+    services.settings,
     user,
     validRouteProjectId,
   ]);
@@ -466,7 +459,7 @@ export function AuditPage() {
     );
   }
 
-  if (isInitialLoading && state.settings === null) {
+  if (isInitialLoading && state.policyConfig === null) {
     return (
       <TaskPageStatusView
         kind="loading"

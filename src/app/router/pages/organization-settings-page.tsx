@@ -3,24 +3,23 @@ import { useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type { Organization, OrganizationMemberDetails } from '@/modules/organizations';
 import {
   OrganizationSettingsPanel,
   type OrganizationSettingsFeedback,
   type UpdateOrganizationFormValues,
 } from '@/modules/organizations/presentation/organization-settings-panel';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
+import { toAuthorizationPolicyConfig, type OrganizationSettings } from '@/modules/settings';
 import { APP_ERROR_CODES, isAppError } from '@/shared/errors';
 import { getErrorMessageId, type MessageId } from '@/shared/i18n';
 import {
   MEMBERSHIP_STATUSES,
   asEntityId,
-  asIsoDateTime,
   type OrganizationRole,
   type UserId,
 } from '@/shared/kernel';
@@ -37,6 +36,7 @@ interface LoadedOrgData {
   readonly details: Organization | null;
   readonly members: readonly OrganizationMemberDetails[];
   readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly allowManagerViewIndividualProductivity: boolean;
 }
 
@@ -45,12 +45,13 @@ const INITIAL_LOADED_DATA: LoadedOrgData = {
   details: null,
   members: [],
   settings: null,
+  policyConfig: null,
   allowManagerViewIndividualProductivity: false,
 };
 
 export function OrganizationSettingsPage() {
   const intl = useIntl();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization, refreshOrganizations } = useOrganization();
   const { can } = usePermission();
@@ -79,8 +80,9 @@ export function OrganizationSettingsPage() {
     const targetOrgId = activeOrganization.id;
 
     async function loadOrganizationData() {
-      const [detailsResult, membersResult, persistedSettings, visibilityResult] = await Promise.all(
-        [
+      const canReadFullSettings = canViewDetails || canCheckVisibilitySettings;
+      const [detailsResult, membersResult, fullSettings, effectivePolicy, visibilityResult] =
+        await Promise.all([
           canViewDetails
             ? services.organizations
                 .getOrganizationDetails(actorUserId, targetOrgId)
@@ -91,33 +93,39 @@ export function OrganizationSettingsPage() {
                 .listOrganizationMembers(actorUserId, targetOrgId)
                 .catch(() => [])
             : Promise.resolve([]),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
+          canReadFullSettings
+            ? services.settings.getOrganizationSettings(actorUserId, targetOrgId).catch(() => null)
+            : Promise.resolve(null),
+          !canReadFullSettings
+            ? services.settings
+                .getEffectivePolicyConfig(actorUserId, targetOrgId)
+                .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG)
+            : Promise.resolve(null),
           canCheckVisibilitySettings
             ? services.bottlenecks
                 .getIndividualProductivityVisibility(actorUserId, targetOrgId)
                 .catch(() => null)
             : Promise.resolve(null),
-        ],
-      );
+        ]);
 
       if (!isActive) {
         return;
       }
 
-      const effectiveSettings =
-        persistedSettings ??
-        createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
+      const policyConfig =
+        fullSettings !== null
+          ? toAuthorizationPolicyConfig(fullSettings)
+          : (effectivePolicy ?? DEFAULT_AUTHORIZATION_POLICY_CONFIG);
 
       setLoadedData({
         orgId: targetOrgId,
         details: detailsResult,
         members: membersResult,
-        settings: effectiveSettings,
+        settings: fullSettings,
+        policyConfig,
         allowManagerViewIndividualProductivity:
           visibilityResult?.allowManagerViewIndividualProductivity ??
-          effectiveSettings.pendingPermissionDefaults.allowManagerViewIndividualProductivity,
+          policyConfig.allowManagerViewIndividualProductivity,
       });
     }
 
@@ -131,9 +139,9 @@ export function OrganizationSettingsPage() {
     canCheckVisibilitySettings,
     canViewDetails,
     canViewMembers,
-    repositories.settings.organizationSettings,
     services.bottlenecks,
     services.organizations,
+    services.settings,
     user,
   ]);
 
@@ -163,9 +171,7 @@ export function OrganizationSettingsPage() {
   const currentDetails = isCurrentOrgLoaded ? loadedData.details : null;
   const currentMembers = isCurrentOrgLoaded ? loadedData.members : [];
   const currentPolicyConfig =
-    isCurrentOrgLoaded && loadedData.settings !== null
-      ? toAuthorizationPolicyConfig(loadedData.settings)
-      : undefined;
+    isCurrentOrgLoaded && loadedData.policyConfig !== null ? loadedData.policyConfig : undefined;
   const canManageProductivityVisibility = can(
     PERMISSION_CODES.ORGANIZATION_SETTINGS_MANAGE,
     {
@@ -321,13 +327,20 @@ export function OrganizationSettingsPage() {
         activeOrganization.id,
         input,
       );
-      const persistedSettings = await repositories.settings.organizationSettings
-        .findByOrganization(activeOrganization.id)
+      const updatedSettings = await services.settings
+        .getOrganizationSettings(user.id, activeOrganization.id)
         .catch(() => loadedData.settings);
+      const nextPolicyConfig =
+        updatedSettings !== null
+          ? toAuthorizationPolicyConfig(updatedSettings)
+          : await services.settings
+              .getEffectivePolicyConfig(user.id, activeOrganization.id)
+              .catch(() => loadedData.policyConfig);
       setLoadedData((current) => ({
         ...current,
         orgId: activeOrganization.id,
-        settings: persistedSettings,
+        settings: updatedSettings,
+        policyConfig: nextPolicyConfig,
         allowManagerViewIndividualProductivity: updated.allowManagerViewIndividualProductivity,
       }));
       setVisibilityFeedback({

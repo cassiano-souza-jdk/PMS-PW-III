@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type {
   CreateCatalogItemInput,
   FeedbackCategoryId,
@@ -17,13 +21,8 @@ import {
   FeedbackGovernancePanel,
   type FeedbackPanelFeedback,
 } from '@/modules/feedback/presentation';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import type { MessageId } from '@/shared/i18n';
-import { asEntityId, asIsoDateTime } from '@/shared/kernel';
+import { asEntityId } from '@/shared/kernel';
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
@@ -32,7 +31,7 @@ interface LoadedGovernanceState {
   readonly categories: readonly FeedbackCategoryWithVersion[];
   readonly contestReasons: readonly FeedbackContestReasonWithVersion[];
   readonly slaSettings: FeedbackSlaSettingsView | null;
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -41,13 +40,13 @@ const INITIAL_GOVERNANCE_STATE: LoadedGovernanceState = {
   categories: [],
   contestReasons: [],
   slaSettings: null,
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
 export function FeedbackGovernancePage() {
   const intl = useIntl();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -65,7 +64,7 @@ export function FeedbackGovernancePage() {
       return;
     }
 
-    const [categories, contestReasons, slaSettings, persistedSettings] = await Promise.all([
+    const [categories, contestReasons, slaSettings, policyConfig] = await Promise.all([
       services.feedback.listFeedbackCategories(user.id, activeOrganization.id, {
         includeInactive: true,
       }),
@@ -73,9 +72,9 @@ export function FeedbackGovernancePage() {
         includeInactive: true,
       }),
       services.feedback.getFeedbackSlaSettings(user.id, activeOrganization.id),
-      repositories.settings.organizationSettings
-        .findByOrganization(activeOrganization.id)
-        .catch(() => null),
+      services.settings
+        .getEffectivePolicyConfig(user.id, activeOrganization.id)
+        .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
     ]);
 
     setState({
@@ -83,10 +82,10 @@ export function FeedbackGovernancePage() {
       categories,
       contestReasons,
       slaSettings,
-      settings: persistedSettings,
+      policyConfig,
       errorMessageId: null,
     });
-  }, [activeOrganization, contextKey, repositories.settings, services.feedback, user]);
+  }, [activeOrganization, contextKey, services.feedback, services.settings, user]);
 
   useEffect(() => {
     if (user === null || activeOrganization === null || contextKey === null) {
@@ -100,7 +99,7 @@ export function FeedbackGovernancePage() {
 
     async function loadInitial() {
       try {
-        const [categories, contestReasons, slaSettings, persistedSettings] = await Promise.all([
+        const [categories, contestReasons, slaSettings, policyConfig] = await Promise.all([
           services.feedback.listFeedbackCategories(targetUserId, targetOrgId, {
             includeInactive: true,
           }),
@@ -108,9 +107,9 @@ export function FeedbackGovernancePage() {
             includeInactive: true,
           }),
           services.feedback.getFeedbackSlaSettings(targetUserId, targetOrgId),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
+          services.settings
+            .getEffectivePolicyConfig(targetUserId, targetOrgId)
+            .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
         ]);
 
         if (!isActive) {
@@ -122,7 +121,7 @@ export function FeedbackGovernancePage() {
           categories,
           contestReasons,
           slaSettings,
-          settings: persistedSettings,
+          policyConfig,
           errorMessageId: null,
         });
       } catch (error) {
@@ -134,7 +133,7 @@ export function FeedbackGovernancePage() {
           categories: [],
           contestReasons: [],
           slaSettings: null,
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -145,23 +144,17 @@ export function FeedbackGovernancePage() {
     return () => {
       isActive = false;
     };
-  }, [activeOrganization, contextKey, repositories.settings, services.feedback, user]);
+  }, [activeOrganization, contextKey, services.feedback, services.settings, user]);
 
   const isCurrentContext = contextKey !== null && state.contextKey === contextKey;
   const isInitialLoading = contextKey !== null && !isCurrentContext;
   const slaSettings = isCurrentContext ? state.slaSettings : null;
   const loadErrorMessageId = isCurrentContext ? state.errorMessageId : null;
 
-  const effectiveSettings =
-    activeOrganization !== null
-      ? (state.settings ??
-        createDefaultOrganizationSettings(
-          activeOrganization.id,
-          asIsoDateTime(new Date().toISOString()),
-        ))
-      : null;
   const policyConfig =
-    effectiveSettings !== null ? toAuthorizationPolicyConfig(effectiveSettings) : undefined;
+    activeOrganization !== null
+      ? (state.policyConfig ?? DEFAULT_AUTHORIZATION_POLICY_CONFIG)
+      : undefined;
   const orgResource =
     activeOrganization !== null
       ? {

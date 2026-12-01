@@ -34,6 +34,7 @@ export interface PermissionContextValue {
   readonly activeGrants: readonly PermissionGrant[];
   readonly activeDenyRules: readonly ExplicitDenyRule[];
   readonly scopeSummary: AuthorizationScopeSummary;
+  readonly policyConfig: AuthorizationPolicyConfig;
 }
 
 export const PermissionContext = createContext<PermissionContextValue | null>(null);

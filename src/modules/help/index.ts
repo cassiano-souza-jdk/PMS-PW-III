@@ -16,6 +16,14 @@ export {
   type HelpEntry,
   type HelpEntryType,
 } from './domain/help';
+export {
+  groupHelpEntriesByType,
+  resolveRelatedHelpEntriesForTips,
+  type ContextualHelpPanelState,
+  type HelpCatalogSectionView,
+  type HelpPanelFeedback,
+  type HelpSearchFilterState,
+} from './application/contracts';
 export type {
   HelpActorProfileSnapshot,
   HelpContextPort,

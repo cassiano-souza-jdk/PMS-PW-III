@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { useComposition } from '@/app/composition';
 import { useAuth, useOrganization, usePermission } from '@/app/providers';
-import { PERMISSION_CODES } from '@/modules/authorization';
+import {
+  DEFAULT_AUTHORIZATION_POLICY_CONFIG,
+  PERMISSION_CODES,
+  type AuthorizationPolicyConfig,
+} from '@/modules/authorization';
 import type { ProjectListItem } from '@/modules/projects';
 import {
   REPORT_KINDS,
@@ -20,14 +24,9 @@ import {
   type ReportsPanelFeedback,
 } from '@/modules/reports';
 import { ReportsPanel, triggerReportBlobDownload } from '@/modules/reports/presentation';
-import {
-  createDefaultOrganizationSettings,
-  toAuthorizationPolicyConfig,
-  type OrganizationSettings,
-} from '@/modules/settings';
 import { isAppError } from '@/shared/errors';
 import type { MessageId } from '@/shared/i18n';
-import { asEntityId, asIsoDateTime } from '@/shared/kernel';
+import { asEntityId } from '@/shared/kernel';
 import { resolveTaskPageErrorMessageId } from './task-page-helpers';
 import { TaskPageStatusView } from './task-page-status-view';
 
@@ -35,7 +34,7 @@ interface LoadedReportsState {
   readonly contextKey: string | null;
   readonly rawCatalog: readonly ReportCatalogEntryView[];
   readonly accessibleProjects: readonly ProjectListItem[];
-  readonly settings: OrganizationSettings | null;
+  readonly policyConfig: AuthorizationPolicyConfig | null;
   readonly errorMessageId: MessageId | null;
 }
 
@@ -43,7 +42,7 @@ const INITIAL_REPORTS_STATE: LoadedReportsState = {
   contextKey: null,
   rawCatalog: [],
   accessibleProjects: [],
-  settings: null,
+  policyConfig: null,
   errorMessageId: null,
 };
 
@@ -74,7 +73,7 @@ function buildReportProjectResource(project: ProjectListItem) {
 
 export function ReportsPage() {
   const intl = useIntl();
-  const { services, repositories } = useComposition();
+  const { services } = useComposition();
   const { user } = useAuth();
   const { activeOrganization } = useOrganization();
   const { can } = usePermission();
@@ -106,25 +105,20 @@ export function ReportsPage() {
 
     async function loadInitial() {
       try {
-        const [catalog, projectsList, persistedSettings] = await Promise.all([
+        const [catalog, projectsList, policyConfig] = await Promise.all([
           services.reports.listReportCatalog(actorUserId, targetOrgId),
           services.projects
             .listProjects(actorUserId, targetOrgId, { includeArchived: true })
             .catch(() => []),
-          repositories.settings.organizationSettings
-            .findByOrganization(targetOrgId)
-            .catch(() => null),
+          services.settings
+            .getEffectivePolicyConfig(actorUserId, targetOrgId)
+            .catch(() => DEFAULT_AUTHORIZATION_POLICY_CONFIG),
         ]);
 
         if (!isActive) {
           return;
         }
 
-        const effectiveSettings =
-          persistedSettings ??
-          createDefaultOrganizationSettings(targetOrgId, asIsoDateTime(new Date().toISOString()));
-
-        const policyConfig = toAuthorizationPolicyConfig(effectiveSettings);
         const orgReportResource = {
           kind: 'REPORT' as const,
           id: asEntityId(targetOrgId),
@@ -177,7 +171,7 @@ export function ReportsPage() {
           contextKey: targetKey,
           rawCatalog: catalog,
           accessibleProjects: projectsList,
-          settings: effectiveSettings,
+          policyConfig,
           errorMessageId: null,
         });
       } catch (error) {
@@ -188,7 +182,7 @@ export function ReportsPage() {
           contextKey: targetKey,
           rawCatalog: [],
           accessibleProjects: [],
-          settings: null,
+          policyConfig: null,
           errorMessageId: resolveTaskPageErrorMessageId(error),
         });
       }
@@ -203,9 +197,9 @@ export function ReportsPage() {
     activeOrganization,
     can,
     contextKey,
-    repositories.settings.organizationSettings,
     services.projects,
     services.reports,
+    services.settings,
     user,
   ]);
 
@@ -248,7 +242,7 @@ export function ReportsPage() {
     );
   }
 
-  if (loadErrorMessageId !== null || state.settings === null) {
+  if (loadErrorMessageId !== null || state.policyConfig === null) {
     const resolvedErrorId = loadErrorMessageId ?? 'errors.NOT_FOUND';
     const isUnauthorized = resolvedErrorId === 'errors.AUTHORIZATION_ERROR';
     return (
@@ -267,7 +261,7 @@ export function ReportsPage() {
     );
   }
 
-  const policyConfig = toAuthorizationPolicyConfig(state.settings);
+  const policyConfig = state.policyConfig;
   const orgReportResource = {
     kind: 'REPORT' as const,
     id: asEntityId(activeOrganization.id),
