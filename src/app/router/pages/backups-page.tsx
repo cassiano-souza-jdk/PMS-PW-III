@@ -246,7 +246,7 @@ export function BackupsPage() {
   const handleCreateBackup = async (
     kind: Extract<BackupKind, 'MANUAL' | 'AUTO_DAILY'>,
     reason?: string,
-  ) => {
+  ): Promise<boolean> => {
     setFeedback(null);
     setIsCreatingKind(kind);
     try {
@@ -265,6 +265,7 @@ export function BackupsPage() {
       );
       setFeedback({ type: 'success', message });
       setAnnouncement(message);
+      return true;
     } catch (error) {
       const resolved = resolveBackupErrorMessageId(error);
       setFeedback({
@@ -272,6 +273,7 @@ export function BackupsPage() {
         message: intl.formatMessage({ id: resolved.messageId }),
         ...(resolved.errorCode !== undefined ? { errorCode: resolved.errorCode } : {}),
       });
+      return false;
     } finally {
       setIsCreatingKind(null);
     }

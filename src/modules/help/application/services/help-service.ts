@@ -1,16 +1,9 @@
 import { z } from 'zod';
-import {
-  PERMISSION_CODES,
-  assertAuthorized,
-  type AuthorizationActor,
-} from '@/modules/authorization';
 import { ValidationError } from '@/shared/errors';
 import {
-  MEMBERSHIP_STATUSES,
-  asEntityId,
-  asIsoDateTime,
   asOrganizationId,
   asUserId,
+  assertActiveOrganizationMembership,
   type IsoDateTime,
   type OrganizationId,
   type OrganizationRole,
@@ -29,7 +22,7 @@ import {
   type HelpEntry,
   type HelpEntryType,
 } from '../../domain/help';
-import type { HelpActorProfileSnapshot, HelpContextPort } from '../ports/help-context.port';
+import type { HelpContextPort } from '../ports/help-context.port';
 
 export interface HelpSearchInput {
   readonly type?: HelpEntryType;
@@ -80,10 +73,6 @@ const contextualTipsInputSchema = z
   })
   .strict();
 
-function defaultNow(): IsoDateTime {
-  return asIsoDateTime(new Date().toISOString());
-}
-
 function parseWithZod<TSchema extends z.ZodTypeAny>(
   schema: TSchema,
   input: unknown,
@@ -103,35 +92,11 @@ function parseWithZod<TSchema extends z.ZodTypeAny>(
   return result.data;
 }
 
-function toAuthorizationActor(
-  actorUserId: UserId,
-  profile: HelpActorProfileSnapshot | null,
-): AuthorizationActor {
-  if (!profile) {
-    return {
-      isAuthenticated: true,
-      userId: actorUserId,
-    };
-  }
-
-  return {
-    isAuthenticated: true,
-    userId: actorUserId,
-    organizationMembership: {
-      organizationId: profile.organizationId,
-      role: profile.role,
-      status: profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE,
-    },
-  };
-}
-
 export class HelpService {
   private readonly deps: HelpServiceDependencies;
-  private readonly now: () => IsoDateTime;
 
   constructor(deps: HelpServiceDependencies) {
     this.deps = deps;
-    this.now = deps.now ?? defaultNow;
   }
 
   private async resolveAuthorizedRole(
@@ -140,26 +105,19 @@ export class HelpService {
   ): Promise<OrganizationRole> {
     const validatedActorId = asUserId(actorUserId, 'actorUserId');
     const validatedOrgId = asOrganizationId(organizationId, 'organizationId');
-    const now = this.now();
 
     const [profile, orgExists] = await Promise.all([
       this.deps.context.getActorProfile(validatedOrgId, validatedActorId),
       this.deps.context.organizationExists(validatedOrgId),
     ]);
 
-    assertAuthorized({
-      actor: toAuthorizationActor(validatedActorId, profile),
-      action: PERMISSION_CODES.SEARCH_EXECUTE,
-      resource: {
-        kind: 'ORGANIZATION',
-        id: asEntityId(validatedOrgId),
-        exists: orgExists,
-        organizationId: validatedOrgId,
-      },
-      context: { now },
+    const activeProfile = assertActiveOrganizationMembership({
+      organizationExists: orgExists,
+      organizationId: validatedOrgId,
+      profile,
     });
 
-    return profile!.role;
+    return activeProfile.role;
   }
 
   async listArticles(

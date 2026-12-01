@@ -63,11 +63,13 @@ export {
 } from './temporal';
 
 export {
+  assertActiveOrganizationMembership,
   assertSameOrganization,
   assertValidPaginationParams,
   createPaginatedResult,
   isSoftDeleted,
   type AuditableTimestamps,
+  type OrganizationMembershipCheckInput,
   type OrganizationScoped,
   type PaginatedResult,
   type PaginationParams,

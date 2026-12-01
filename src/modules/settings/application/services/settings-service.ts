@@ -6,7 +6,7 @@ import {
   type AuthorizationActor,
   type AuthorizationPolicyConfig,
 } from '@/modules/authorization';
-import { NotFoundError, ValidationError } from '@/shared/errors';
+import { ValidationError } from '@/shared/errors';
 import {
   MEMBERSHIP_STATUSES,
   TRANSACTION_RESOURCES,
@@ -17,6 +17,7 @@ import {
   asIsoDateTime,
   asOrganizationId,
   asUserId,
+  assertActiveOrganizationMembership,
   createDomainEvent,
   isIsoDate,
   isUuid,
@@ -207,20 +208,10 @@ export class SettingsService {
       this.deps.organizationSettings.findByOrganization(validatedOrgId),
     ]);
 
-    if (!orgMetadata) {
-      throw new NotFoundError(`Organization "${validatedOrgId}" was not found.`);
-    }
-
-    assertAuthorized({
-      actor: toAuthorizationActor(validatedActorId, profile),
-      action: PERMISSION_CODES.SEARCH_EXECUTE,
-      resource: {
-        kind: 'ORGANIZATION',
-        id: asEntityId(validatedOrgId),
-        exists: true,
-        organizationId: validatedOrgId,
-      },
-      context: { now },
+    assertActiveOrganizationMembership({
+      organizationExists: orgMetadata !== null,
+      organizationId: validatedOrgId,
+      profile,
     });
 
     return persistedSettings ?? createDefaultOrganizationSettings(validatedOrgId, now);

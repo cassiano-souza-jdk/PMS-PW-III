@@ -1,19 +1,13 @@
 import { z } from 'zod';
-import {
-  PERMISSION_CODES,
-  assertAuthorized,
-  type AuthorizationActor,
-} from '@/modules/authorization';
 import { ValidationError } from '@/shared/errors';
 import {
-  MEMBERSHIP_STATUSES,
   TRANSACTION_RESOURCES,
   asCorrelationId,
-  asEntityId,
   asEventId,
   asIsoDateTime,
   asOrganizationId,
   asUserId,
+  assertActiveOrganizationMembership,
   createDomainEvent,
   isUuid,
   type CorrelationId,
@@ -108,34 +102,6 @@ function parseWithZod<TSchema extends z.ZodTypeAny>(
   return result.data;
 }
 
-function toAuthorizationActor(
-  actorUserId: UserId,
-  profile: OnboardingActorProfileSnapshot | null,
-): AuthorizationActor {
-  if (!profile) {
-    return {
-      isAuthenticated: true,
-      userId: actorUserId,
-    };
-  }
-
-  return {
-    isAuthenticated: true,
-    userId: actorUserId,
-    organizationMembership: {
-      organizationId: profile.organizationId,
-      role: profile.role,
-      status: profile.membershipStatus ?? MEMBERSHIP_STATUSES.ACTIVE,
-    },
-    managedProjectIds: profile.managedProjectIds,
-    participatedProjectIds: profile.participatedProjectIds,
-    managedTeamIds: profile.managedTeamIds,
-    memberTeamIds: profile.memberTeamIds,
-    grants: profile.grants,
-    explicitDenies: profile.explicitDenies,
-  };
-}
-
 function buildOnboardingStateView(
   organizationId: OrganizationId,
   userId: UserId,
@@ -193,7 +159,7 @@ export class OnboardingService {
   private async loadAndAuthorizeActor(
     actorUserId: UserId,
     organizationId: OrganizationId,
-    now: IsoDateTime,
+    _now: IsoDateTime,
   ): Promise<{
     readonly profile: OnboardingActorProfileSnapshot;
     readonly existing: OnboardingProgress | null;
@@ -204,20 +170,14 @@ export class OnboardingService {
       this.deps.onboardingProgress.findByUser(organizationId, actorUserId),
     ]);
 
-    assertAuthorized({
-      actor: toAuthorizationActor(actorUserId, profile),
-      action: PERMISSION_CODES.SEARCH_EXECUTE,
-      resource: {
-        kind: 'ORGANIZATION',
-        id: asEntityId(organizationId),
-        exists: orgMetadata !== null,
-        organizationId,
-      },
-      context: { now },
+    const activeProfile = assertActiveOrganizationMembership({
+      organizationExists: orgMetadata !== null,
+      organizationId,
+      profile,
     });
 
     return {
-      profile: profile!,
+      profile: activeProfile,
       existing,
     };
   }

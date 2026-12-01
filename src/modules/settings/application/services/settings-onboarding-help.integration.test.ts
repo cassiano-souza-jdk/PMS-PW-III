@@ -559,4 +559,43 @@ describe('SettingsService, OnboardingService, HelpService & Phase 11 Low #1 Regr
     expect(openDeletedComment.allowed).toBe(false);
     expect(openDeletedComment.reason).toBe('DENIED_RESOURCE_DELETED');
   });
+
+  it('F12-T08 regression: ExplicitDenyRule on SEARCH_EXECUTE blocks SearchService without blocking Trash, Settings, Onboarding, or Help', async () => {
+    await container.repositories.authorization.explicitDenyRules.save({
+      id: asDenyRuleId(crypto.randomUUID()),
+      organizationId: DEMO_ORG_ID,
+      targetUserId: DEMO_MANAGER_USER_ID,
+      permission: PERMISSION_CODES.SEARCH_EXECUTE,
+      scopeType: PERMISSION_SCOPE_TYPES.ORGANIZATION,
+      createdByUserId: DEMO_ADMIN_USER_ID,
+      createdAt: FIXED_NOW,
+      reason: 'Restrict global search only',
+    });
+
+    await expect(
+      container.services.search.search(DEMO_MANAGER_USER_ID, DEMO_ORG_ID, { term: 'Demo' }),
+    ).rejects.toThrow(AuthorizationError);
+
+    await expect(
+      container.services.trash.listTrashItems(DEMO_MANAGER_USER_ID, DEMO_ORG_ID),
+    ).resolves.toEqual([]);
+
+    const policy = await container.services.settings.getEffectivePolicyConfig(
+      DEMO_MANAGER_USER_ID,
+      DEMO_ORG_ID,
+    );
+    expect(policy.allowMemberTrashAccess).toBe(false);
+
+    const onboarding = await container.services.onboarding.getOnboardingState(
+      DEMO_MANAGER_USER_ID,
+      DEMO_ORG_ID,
+    );
+    expect(onboarding.role).toBe(ORGANIZATION_ROLES.MANAGER);
+
+    const helpCatalog = await container.services.help.listArticles(
+      DEMO_MANAGER_USER_ID,
+      DEMO_ORG_ID,
+    );
+    expect(helpCatalog.length).toBeGreaterThan(0);
+  });
 });

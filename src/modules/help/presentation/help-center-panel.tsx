@@ -357,8 +357,8 @@ export function HelpCenterPanel({
                           onClick={() => toggleExpanded(entry.id)}
                           className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg p-4 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         >
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
+                          <span className="block space-y-1">
+                            <span className="flex flex-wrap items-center gap-2">
                               <span>{intl.formatMessage({ id: entry.titleKey as MessageId })}</span>
                               <Badge variant="outline">
                                 {intl.formatMessage({
@@ -373,11 +373,11 @@ export function HelpCenterPanel({
                                   )}
                                 </Badge>
                               ) : null}
-                            </div>
-                            <p className="text-xs font-normal text-muted-foreground">
+                            </span>
+                            <span className="block text-xs font-normal text-muted-foreground">
                               {intl.formatMessage({ id: entry.summaryKey as MessageId })}
-                            </p>
-                          </div>
+                            </span>
+                          </span>
 
                           {isExpanded ? (
                             <IconChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
