@@ -13,10 +13,13 @@ import {
   type TechnicalLogExportEnvelope,
 } from '@/modules/monitoring';
 import { ensureMonitoringDatabaseOpen } from '@/modules/monitoring/infrastructure/persistence/monitoring-database';
+import { AuthorizationError } from '@/shared/errors';
 import { HTTP_HEADERS } from '@/shared/http';
 import {
+  MEMBERSHIP_STATUSES,
   asIsoDateTime,
   asOrganizationId,
+  asUserId,
   type OrganizationId,
   type PaginatedResult,
 } from '@/shared/kernel';
@@ -27,6 +30,7 @@ import {
   DEMO_MANAGER_USER_ID,
   DEMO_MEMBER_USER_ID,
   DEMO_ORG_ID,
+  DEMO_PROJECT_ID,
   createAppContainer,
   createCompositeMonitoringLogSink,
   createMswHandlers,
@@ -193,6 +197,26 @@ describe('Phase 13 — MonitoringDatabase, Composite LogSink & MSW v2 §16 Integ
     expect(container.monitoringRepository.getPersistenceMode()).toBe('MEMORY_FALLBACK');
     const orgLogsAfterQuota = await container.monitoringRepository.listAllByScope([DEMO_ORG_ID]);
     expect(orgLogsAfterQuota.some((item) => item.message === 'storage.quota.hit')).toBe(true);
+
+    // Business data in pms_local_db must remain 100% untouched on QuotaExceededError
+    const demoOrg = await container.repositories.organizations.organizations.findById(DEMO_ORG_ID);
+    const demoProject = await container.repositories.projects.projects.findById(
+      DEMO_ORG_ID,
+      DEMO_PROJECT_ID,
+    );
+    expect(demoOrg?.id).toBe(DEMO_ORG_ID);
+    expect(demoProject?.id).toBe(DEMO_PROJECT_ID);
+
+    // Diagnostics endpoint reflects MEMORY_FALLBACK mode
+    const diagFallbackRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/diagnostics`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(diagFallbackRes.status).toBe(200);
+    const diagFallbackJson = (await diagFallbackRes.json()) as {
+      data: MonitoringDiagnosticsSnapshot;
+    };
+    expect(diagFallbackJson.data.persistenceMode).toBe('MEMORY_FALLBACK');
   });
 
   it('exposes MSW v2 §16 endpoints with ADMIN-only RBAC, client-logs beacon, purge-expired, and export audit', async () => {
@@ -241,7 +265,7 @@ describe('Phase 13 — MonitoringDatabase, Composite LogSink & MSW v2 §16 Integ
       occurredAt: asIsoDateTime('2026-10-01T10:00:00.000Z'),
     });
 
-    // 4. Conflicting x-organization-id header vs body -> 422 ValidationError
+    // 4. Conflicting x-organization-id header vs body -> 403 AuthorizationError
     const conflictHeaderResponse = await fetch('http://localhost/api/v1/monitoring/client-logs', {
       method: 'POST',
       headers: {
@@ -332,5 +356,277 @@ describe('Phase 13 — MonitoringDatabase, Composite LogSink & MSW v2 §16 Integ
     const eventTypes = auditPage.items.map((item) => item.eventType);
     expect(eventTypes).toContain('monitoring.logs.purged');
     expect(eventTypes).toContain('monitoring.diagnostics.exported');
+  });
+
+  it('enforces full HTTP 401, 403, and 422 error matrix across MSW v2 §16 monitoring endpoints', async () => {
+    // 401 Unauthenticated on every administrative monitoring endpoint
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/diagnostics`, {
+          headers: headersFor(),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs`, {
+          headers: headersFor(),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(
+          `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs/purge-expired`,
+          { method: 'POST', headers: headersFor(), body: JSON.stringify({}) },
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/export`, {
+          headers: headersFor(),
+        })
+      ).status,
+    ).toBe(401);
+
+    // 403 Forbidden for MANAGER and MEMBER across all 4 endpoints
+    for (const nonAdminId of [DEMO_MANAGER_USER_ID, DEMO_MEMBER_USER_ID]) {
+      expect(
+        (
+          await fetch(
+            `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/diagnostics`,
+            { headers: headersFor(nonAdminId) },
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs`, {
+            headers: headersFor(nonAdminId),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(
+            `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs/purge-expired`,
+            { method: 'POST', headers: headersFor(nonAdminId), body: JSON.stringify({}) },
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/export`, {
+            headers: headersFor(nonAdminId),
+          })
+        ).status,
+      ).toBe(403);
+    }
+
+    // 422 ValidationError on malformed payloads and invalid query parameters
+    expect(
+      (
+        await fetch('http://localhost/api/v1/monitoring/client-logs', {
+          method: 'POST',
+          headers: headersFor(),
+          body: JSON.stringify({
+            level: TECHNICAL_LOG_LEVELS.ERROR,
+            source: TECHNICAL_LOG_SOURCES.LOGGER,
+            message: '   ',
+          }),
+        })
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch('http://localhost/api/v1/monitoring/client-logs', {
+          method: 'POST',
+          headers: headersFor(),
+          body: JSON.stringify(['invalid-array']),
+        })
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch(
+          `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs?fromOccurredAt=not-an-iso-date`,
+          { headers: headersFor(DEMO_ADMIN_USER_ID) },
+        )
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs?page=0`, {
+          headers: headersFor(DEMO_ADMIN_USER_ID),
+        })
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch(
+          `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs/purge-expired`,
+          {
+            method: 'POST',
+            headers: headersFor(DEMO_ADMIN_USER_ID),
+            body: JSON.stringify({ unexpectedStrictField: true }),
+          },
+        )
+      ).status,
+    ).toBe(422);
+
+    expect(
+      (
+        await fetch(
+          `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/export?level=UNKNOWN`,
+          { headers: headersFor(DEMO_ADMIN_USER_ID) },
+        )
+      ).status,
+    ).toBe(422);
+  });
+
+  it('isolates demo organization vs real organization and preserves __GLOBAL__ scope boundary', async () => {
+    const realAdminId = asUserId('88888888-8888-4888-8888-888888888801');
+    await container.repositories.users.users.save({
+      id: realAdminId,
+      email: 'real-org-admin@example.com',
+      displayName: 'Real Org Admin',
+      acceptedTermsAt: FIXED_NOW,
+      emailVerifiedSimulated: true,
+      createdAt: FIXED_NOW,
+      updatedAt: FIXED_NOW,
+    });
+    const realOrgResult = await container.services.organizations.createOrganization(realAdminId, {
+      name: 'Organização Real Isolada',
+      slug: 'real-isolated-org',
+    });
+    const realOrgId = realOrgResult.organization.id;
+
+    await container.services.monitoring.recordTechnicalLog({
+      organizationId: DEMO_ORG_ID,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.LOGGER,
+      message: 'Demo-only technical log',
+      context: { cookie: 'demo-cookie-secret', authorization: 'Bearer demo-jwt' },
+    });
+    await container.services.monitoring.recordTechnicalLog({
+      organizationId: realOrgId,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.PERSISTENCE,
+      message: 'Real-org-only technical log',
+      context: { password: 'real-org-password', token: 'real-org-token' },
+    });
+    await container.services.monitoring.recordTechnicalLog({
+      organizationId: null,
+      level: TECHNICAL_LOG_LEVELS.WARN,
+      source: TECHNICAL_LOG_SOURCES.PWA,
+      message: 'Pre-login __GLOBAL__ log',
+    });
+
+    // Cross-org access is strictly denied (403) in both directions
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${realOrgId}/monitoring/logs`, {
+          headers: headersFor(DEMO_ADMIN_USER_ID),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs`, {
+          headers: headersFor(realAdminId),
+        })
+      ).status,
+    ).toBe(403);
+
+    // Demo ADMIN with includeGlobalScope=true sees Demo + __GLOBAL__, never Real Org
+    const demoLogsRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs?includeGlobalScope=true`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(demoLogsRes.status).toBe(200);
+    const demoLogsJson = (await demoLogsRes.json()) as { data: PaginatedResult<TechnicalLogEntry> };
+    expect(demoLogsJson.data.items.map((item) => item.message)).toEqual([
+      'Pre-login __GLOBAL__ log',
+      'Demo-only technical log',
+    ]);
+    expect(demoLogsJson.data.items.some((item) => item.organizationId === realOrgId)).toBe(false);
+
+    // Real ADMIN with includeGlobalScope=false sees ONLY Real Org (not Demo, not __GLOBAL__)
+    const realExportRes = await fetch(
+      `http://localhost/api/v1/organizations/${realOrgId}/monitoring/export?includeGlobalScope=false`,
+      { headers: headersFor(realAdminId) },
+    );
+    expect(realExportRes.status).toBe(200);
+    const realExportJson = (await realExportRes.json()) as { data: TechnicalLogExportEnvelope };
+    expect(realExportJson.data.totalLogs).toBe(1);
+    expect(realExportJson.data.logs[0]?.message).toBe('Real-org-only technical log');
+    expect(realExportJson.data.logs[0]?.context).toEqual({
+      password: REDACTED_VALUE,
+      token: REDACTED_VALUE,
+    });
+
+    // Purging Demo org scope with includeGlobalScope=false preserves __GLOBAL__ and Real Org logs
+    const purgeDemoOnlyRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs/purge-expired`,
+      {
+        method: 'POST',
+        headers: headersFor(DEMO_ADMIN_USER_ID),
+        body: JSON.stringify({ purgeOrganizationScope: true, includeGlobalScope: false }),
+      },
+    );
+    expect(purgeDemoOnlyRes.status).toBe(200);
+    const purgeDemoOnlyJson = (await purgeDemoOnlyRes.json()) as {
+      data: PurgeMonitoringLogsResult;
+    };
+    expect(purgeDemoOnlyJson.data.organizationDeletedCount).toBe(1);
+    expect(purgeDemoOnlyJson.data.globalDeletedCount).toBe(0);
+
+    expect(await container.monitoringRepository.countByScope(DEMO_ORG_ID)).toBe(0);
+    expect(await container.monitoringRepository.countByScope(GLOBAL_MONITORING_SCOPE_KEY)).toBe(1);
+    expect(await container.monitoringRepository.countByScope(realOrgId)).toBe(1);
+  });
+
+  it('DN-08 #2 regression: fails closed across monitoring, help, onboarding, settings, and trash when membershipStatus !== ACTIVE', async () => {
+    const members =
+      await container.repositories.organizations.organizationMembers.listByOrganization(
+        DEMO_ORG_ID,
+      );
+    const adminMembership = members.find((member) => member.userId === DEMO_ADMIN_USER_ID);
+    const memberMembership = members.find((member) => member.userId === DEMO_MEMBER_USER_ID);
+    expect(adminMembership).toBeDefined();
+    expect(memberMembership).toBeDefined();
+
+    // Set ADMIN to SUSPENDED and MEMBER to REMOVED
+    await container.repositories.organizations.organizationMembers.save({
+      ...adminMembership!,
+      status: MEMBERSHIP_STATUSES.SUSPENDED,
+      updatedAt: FIXED_NOW,
+    });
+    await container.repositories.organizations.organizationMembers.save({
+      ...memberMembership!,
+      status: MEMBERSHIP_STATUSES.REMOVED,
+      updatedAt: FIXED_NOW,
+    });
+
+    await expect(
+      container.services.monitoring.getDiagnosticsSnapshot(DEMO_ADMIN_USER_ID, DEMO_ORG_ID),
+    ).rejects.toThrow(AuthorizationError);
+    await expect(
+      container.services.settings.getEffectivePolicyConfig(DEMO_MEMBER_USER_ID, DEMO_ORG_ID),
+    ).rejects.toThrow(AuthorizationError);
+    await expect(
+      container.services.onboarding.getOnboardingState(DEMO_ADMIN_USER_ID, DEMO_ORG_ID),
+    ).rejects.toThrow(AuthorizationError);
+    await expect(
+      container.services.help.searchCatalog(DEMO_MEMBER_USER_ID, DEMO_ORG_ID, {}),
+    ).rejects.toThrow(AuthorizationError);
+    await expect(
+      container.services.trash.listTrashItems(DEMO_ADMIN_USER_ID, DEMO_ORG_ID),
+    ).rejects.toThrow(AuthorizationError);
   });
 });
