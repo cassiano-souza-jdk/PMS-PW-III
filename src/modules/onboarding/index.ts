@@ -17,3 +17,9 @@ export type {
   OnboardingContextPort,
   OnboardingOrganizationSnapshot,
 } from './application/ports/onboarding-context.port';
+export {
+  OnboardingService,
+  type OnboardingServiceDependencies,
+  type OnboardingStateView,
+  type OnboardingStepInput,
+} from './application/services/onboarding-service';

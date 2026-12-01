@@ -249,7 +249,7 @@ function buildDeterministicFeedbackCatalog(now: IsoDateTime): {
   };
 }
 
-async function buildDemoLocalCredentials(
+export async function buildDemoLocalCredentials(
   passwordVerifier: PasswordVerifierPort,
   now: IsoDateTime,
 ): Promise<readonly LocalCredential[]> {
@@ -390,488 +390,8 @@ export async function ensureDemoOrganizationSeeded(
         });
       }
 
-      const demoUsers: readonly User[] = [
-        {
-          id: DEMO_ADMIN_USER_ID,
-          email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.ADMIN].email,
-          displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.ADMIN].displayName,
-          acceptedTermsAt: now,
-          emailVerifiedSimulated: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_MANAGER_USER_ID,
-          email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MANAGER].email,
-          displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MANAGER].displayName,
-          acceptedTermsAt: now,
-          emailVerifiedSimulated: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_MEMBER_USER_ID,
-          email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MEMBER].email,
-          displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MEMBER].displayName,
-          acceptedTermsAt: now,
-          emailVerifiedSimulated: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-
-      for (const user of demoUsers) {
-        const existingUser = await deps.repositories.users.users.findById(user.id);
-        if (!existingUser) {
-          await deps.repositories.users.users.save(user);
-        }
-      }
-
-      for (const credential of demoCredentials) {
-        const existingCredential =
-          await deps.repositories.authentication.localCredentials.findByUserId(credential.userId);
-        if (!existingCredential) {
-          await deps.repositories.authentication.localCredentials.save(credential);
-        }
-      }
-
-      const demoOrganization: Organization = {
-        id: DEMO_ORG_ID,
-        name: 'Organizacao Demonstrativa PMS',
-        slug: DEMO_ORG_SLUG,
-        description:
-          'Organizacao demonstrativa isolada para exploracao guiada do Project Management System.',
-        isDemo: true,
-        createdByUserId: DEMO_ADMIN_USER_ID,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await deps.repositories.organizations.organizations.save(demoOrganization);
-
-      const defaultSettings = createDefaultOrganizationSettings(DEMO_ORG_ID, now);
-      await deps.repositories.settings.organizationSettings.save(defaultSettings);
-
-      const memberships: readonly OrganizationMember[] = [
-        {
-          id: DEMO_ADMIN_MEMBERSHIP_ID,
-          organizationId: DEMO_ORG_ID,
-          userId: DEMO_ADMIN_USER_ID,
-          role: ORGANIZATION_ROLES.ADMIN,
-          status: MEMBERSHIP_STATUSES.ACTIVE,
-          joinedAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_MANAGER_MEMBERSHIP_ID,
-          organizationId: DEMO_ORG_ID,
-          userId: DEMO_MANAGER_USER_ID,
-          role: ORGANIZATION_ROLES.MANAGER,
-          status: MEMBERSHIP_STATUSES.ACTIVE,
-          joinedAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_MEMBER_MEMBERSHIP_ID,
-          organizationId: DEMO_ORG_ID,
-          userId: DEMO_MEMBER_USER_ID,
-          role: ORGANIZATION_ROLES.MEMBER,
-          status: MEMBERSHIP_STATUSES.ACTIVE,
-          joinedAt: now,
-          updatedAt: now,
-        },
-      ];
-
-      for (const member of memberships) {
-        await deps.repositories.organizations.organizationMembers.save(member);
-      }
-
-      const demoTeam: Team = {
-        id: DEMO_TEAM_ID,
-        organizationId: DEMO_ORG_ID,
-        name: 'Equipe de Produto e Engenharia',
-        description: 'Equipe demonstrativa responsavel pelas entregas do projeto.',
-        managerUserIds: [DEMO_MANAGER_USER_ID],
-        createdByUserId: DEMO_ADMIN_USER_ID,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await deps.repositories.teams.teams.save(demoTeam);
-
-      const teamMembers: readonly TeamMember[] = [
-        {
-          id: asTeamMemberId('11111111-1111-4111-8111-111111111411'),
-          organizationId: DEMO_ORG_ID,
-          teamId: DEMO_TEAM_ID,
-          userId: DEMO_MANAGER_USER_ID,
-          joinedAt: now,
-        },
-        {
-          id: asTeamMemberId('11111111-1111-4111-8111-111111111412'),
-          organizationId: DEMO_ORG_ID,
-          teamId: DEMO_TEAM_ID,
-          userId: DEMO_MEMBER_USER_ID,
-          joinedAt: now,
-        },
-      ];
-      for (const teamMember of teamMembers) {
-        await deps.repositories.teams.teamMembers.save(teamMember);
-      }
-
-      const demoProject: Project = {
-        id: DEMO_PROJECT_ID,
-        organizationId: DEMO_ORG_ID,
-        teamId: DEMO_TEAM_ID,
-        name: 'Lancamento Plataforma PMS v1',
-        description: 'Projeto demonstrativo com quadro Kanban, WIP e metricas operacionais.',
-        status: PROJECT_STATUSES.ACTIVE,
-        ownerUserId: DEMO_MANAGER_USER_ID,
-        inactivityThresholdDays: 7,
-        createdByUserId: DEMO_ADMIN_USER_ID,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await deps.repositories.projects.projects.save(demoProject);
-
-      const projectMembers: readonly ProjectMember[] = [
-        {
-          id: asProjectMemberId('11111111-1111-4111-8111-111111111511'),
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          userId: DEMO_MANAGER_USER_ID,
-          projectRole: PROJECT_MEMBER_ROLES.MANAGER,
-          joinedAt: now,
-        },
-        {
-          id: asProjectMemberId('11111111-1111-4111-8111-111111111512'),
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          userId: DEMO_MEMBER_USER_ID,
-          projectRole: PROJECT_MEMBER_ROLES.PARTICIPANT,
-          joinedAt: now,
-        },
-      ];
-      for (const projectMember of projectMembers) {
-        await deps.repositories.projects.projectMembers.save(projectMember);
-      }
-
-      const demoBoard: ProjectBoard = {
-        id: DEMO_BOARD_ID,
-        organizationId: DEMO_ORG_ID,
-        projectId: DEMO_PROJECT_ID,
-        name: 'Quadro Principal',
-        isPrimary: true,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await deps.repositories.kanban.projectBoards.save(demoBoard);
-
-      const demoColumns: readonly BoardColumn[] = [
-        {
-          id: DEMO_COLUMN_IDS.TODO,
-          organizationId: DEMO_ORG_ID,
-          boardId: DEMO_BOARD_ID,
-          name: 'A Fazer',
-          columnRole: BOARD_COLUMN_ROLES.INITIAL,
-          order: 1,
-          wipLimit: null,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_COLUMN_IDS.IN_PROGRESS,
-          organizationId: DEMO_ORG_ID,
-          boardId: DEMO_BOARD_ID,
-          name: 'Em Execucao',
-          columnRole: BOARD_COLUMN_ROLES.OPERATIONAL,
-          order: 2,
-          wipLimit: 3,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_COLUMN_IDS.REVIEW,
-          organizationId: DEMO_ORG_ID,
-          boardId: DEMO_BOARD_ID,
-          name: 'Em Revisao',
-          columnRole: BOARD_COLUMN_ROLES.OPERATIONAL,
-          order: 3,
-          wipLimit: 2,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_COLUMN_IDS.DONE,
-          organizationId: DEMO_ORG_ID,
-          boardId: DEMO_BOARD_ID,
-          name: 'Concluido',
-          columnRole: BOARD_COLUMN_ROLES.FINAL,
-          order: 4,
-          wipLimit: null,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-      await deps.repositories.kanban.boardColumns.saveMany(DEMO_ORG_ID, demoColumns);
-
-      const demoTasks: readonly Task[] = [
-        {
-          id: DEMO_TASK_IDS.FOUNDATION_TASK,
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          boardId: DEMO_BOARD_ID,
-          columnId: DEMO_COLUMN_IDS.IN_PROGRESS,
-          title: 'Validar persistencia local Dexie e isolamento multi-organizacao',
-          description:
-            'Garantir que todas as operacoes respeitem organizationId e transacoes atomicas.',
-          status: TASK_STATUSES.IN_PROGRESS,
-          priority: PRIORITIES.HIGH,
-          assigneeId: DEMO_MEMBER_USER_ID,
-          order: 1,
-          tagIds: [],
-          lastMovedAt: now,
-          lastActivityAt: now,
-          startedAt: now,
-          createdByUserId: DEMO_MANAGER_USER_ID,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_TASK_IDS.KANBAN_FLOW_TASK,
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          boardId: DEMO_BOARD_ID,
-          columnId: DEMO_COLUMN_IDS.TODO,
-          title: 'Revisar limites de WIP e fluxo operacional do quadro Kanban',
-          description: 'Configurar limites de WIP e politicas de movimentacao de cartoes.',
-          status: TASK_STATUSES.TODO,
-          priority: PRIORITIES.MEDIUM,
-          assigneeId: DEMO_MANAGER_USER_ID,
-          order: 1,
-          tagIds: [],
-          lastMovedAt: now,
-          lastActivityAt: now,
-          createdByUserId: DEMO_MANAGER_USER_ID,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-      for (const task of demoTasks) {
-        await deps.repositories.tasks.tasks.save(task);
-      }
-
-      const demoExecutionCycles: readonly TaskExecutionCycle[] = [
-        {
-          id: asTaskExecutionCycleId('11111111-1111-4111-8111-111111111811'),
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          taskId: DEMO_TASK_IDS.FOUNDATION_TASK,
-          cycleNumber: 1,
-          startedAt: now,
-          effectiveStartedAt: now,
-        },
-        {
-          id: asTaskExecutionCycleId('11111111-1111-4111-8111-111111111812'),
-          organizationId: DEMO_ORG_ID,
-          projectId: DEMO_PROJECT_ID,
-          taskId: DEMO_TASK_IDS.KANBAN_FLOW_TASK,
-          cycleNumber: 1,
-          startedAt: now,
-        },
-      ];
-      for (const cycle of demoExecutionCycles) {
-        await deps.repositories.tasks.taskExecutionCycles.save(cycle);
-      }
-
-      const catalog = buildDeterministicFeedbackCatalog(now);
-      for (const category of catalog.categories) {
-        await deps.repositories.feedback.feedbackCategories.saveCategory(category);
-      }
-      for (const version of catalog.categoryVersions) {
-        await deps.repositories.feedback.feedbackCategories.saveVersion(version);
-      }
-      for (const reason of catalog.reasons) {
-        await deps.repositories.feedback.feedbackContestReasons.saveReason(reason);
-      }
-      for (const version of catalog.reasonVersions) {
-        await deps.repositories.feedback.feedbackContestReasons.saveVersion(version);
-      }
-
-      const bugCategory = catalog.categories[0]!;
-      const improvementCategory = catalog.categories[1]!;
-      const nowMs = Date.parse(now);
-      const manifestationDeadline = asIsoDateTime(
-        new Date(nowMs + defaultSettings.feedbackManifestationWindowMs).toISOString(),
-      );
-      const contestDeadline = asIsoDateTime(
-        new Date(nowMs + defaultSettings.feedbackContestWindowMs).toISOString(),
-      );
-
-      const cycle1Id = asFeedbackCycleId('22222222-2222-4222-8222-222222221101');
-      const cycle2Id = asFeedbackCycleId('22222222-2222-4222-8222-222222221102');
-      const snapshot1Id = asFeedbackSlaSnapshotId('22222222-2222-4222-8222-222222221201');
-      const snapshot2Id = asFeedbackSlaSnapshotId('22222222-2222-4222-8222-222222221202');
-
-      const demoFeedbacks: readonly Feedback[] = [
-        {
-          id: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
-          organizationId: DEMO_ORG_ID,
-          authorUserId: DEMO_MEMBER_USER_ID,
-          moduleKey: 'kanban',
-          categoryId: bugCategory.id,
-          categoryVersionId: bugCategory.currentVersionId,
-          title: 'Ajustar indicacao visual de limite WIP no quadro Kanban',
-          description:
-            'Quando uma coluna atinge o limite de WIP, o destaque preventivo pode ficar mais evidente no modo teclado.',
-          priority: PRIORITIES.HIGH,
-          status: FEEDBACK_STATUSES.IN_PROGRESS,
-          assigneeId: DEMO_MANAGER_USER_ID,
-          currentCycleId: cycle1Id,
-          authorConfirmedResolution: false,
-          createdAt: now,
-          updatedAt: now,
-        },
-        {
-          id: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
-          organizationId: DEMO_ORG_ID,
-          authorUserId: DEMO_MEMBER_USER_ID,
-          moduleKey: 'focus',
-          categoryId: improvementCategory.id,
-          categoryVersionId: improvementCategory.currentVersionId,
-          title: 'Atalho rapido para limpar filtros do Modo Foco',
-          description: 'Incluir botao de reset rapido dos filtros no painel pessoal do Modo Foco.',
-          priority: PRIORITIES.MEDIUM,
-          status: FEEDBACK_STATUSES.RESOLVED,
-          assigneeId: DEMO_ADMIN_USER_ID,
-          currentCycleId: cycle2Id,
-          authorConfirmedResolution: false,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ];
-
-      for (const feedback of demoFeedbacks) {
-        await deps.repositories.feedback.feedbacks.save(feedback);
-      }
-
-      const demoFeedbackCycles: readonly FeedbackCycle[] = [
-        {
-          id: cycle1Id,
-          organizationId: DEMO_ORG_ID,
-          feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
-          cycleNumber: 1,
-          origin: CYCLE_ORIGINS.INITIAL,
-          status: FEEDBACK_STATUSES.IN_PROGRESS,
-          prioritySnapshot: PRIORITIES.HIGH,
-          initialAssigneeId: DEMO_MANAGER_USER_ID,
-          assigneeId: DEMO_MANAGER_USER_ID,
-          slaSnapshotId: snapshot1Id,
-          startedAt: now,
-          firstRespondedAt: now,
-          authorConfirmedResolution: false,
-        },
-        {
-          id: cycle2Id,
-          organizationId: DEMO_ORG_ID,
-          feedbackId: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
-          cycleNumber: 1,
-          origin: CYCLE_ORIGINS.INITIAL,
-          status: FEEDBACK_STATUSES.RESOLVED,
-          prioritySnapshot: PRIORITIES.MEDIUM,
-          initialAssigneeId: DEMO_ADMIN_USER_ID,
-          assigneeId: DEMO_ADMIN_USER_ID,
-          slaSnapshotId: snapshot2Id,
-          startedAt: now,
-          firstRespondedAt: now,
-          resolvedAt: now,
-          resolutionDescription: 'Botao de limpeza rapida implementado e validado na interface.',
-          manifestationDeadlineAt: manifestationDeadline,
-          contestDeadlineAt: contestDeadline,
-          authorConfirmedResolution: false,
-        },
-      ];
-
-      for (const cycle of demoFeedbackCycles) {
-        await deps.repositories.feedback.feedbackCycles.save(cycle);
-      }
-
-      const demoSlaSnapshots: readonly FeedbackSlaSnapshot[] = [
-        {
-          id: snapshot1Id,
-          organizationId: DEMO_ORG_ID,
-          feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
-          cycleId: cycle1Id,
-          prioritySnapshot: PRIORITIES.HIGH,
-          calendarMode: defaultSettings.calendar.mode,
-          workDaysOfWeekUtc: [...defaultSettings.calendar.workDaysOfWeekUtc],
-          workStartHourUtc: defaultSettings.calendar.workStartHourUtc,
-          workEndHourUtc: defaultSettings.calendar.workEndHourUtc,
-          breakIntervalsUtc: defaultSettings.calendar.breakIntervalsUtc.map((b) => ({ ...b })),
-          holidayDates: defaultSettings.calendar.holidayDates.map((d) => asIsoDate(d)),
-          firstResponseTargetMs:
-            defaultSettings.slaPoliciesByPriority[PRIORITIES.HIGH].firstResponseTargetMs,
-          resolutionTargetMs:
-            defaultSettings.slaPoliciesByPriority[PRIORITIES.HIGH].resolutionTargetMs,
-          manifestationWindowMs: defaultSettings.feedbackManifestationWindowMs,
-          contestWindowMs: defaultSettings.feedbackContestWindowMs,
-          capturedAt: now,
-        },
-        {
-          id: snapshot2Id,
-          organizationId: DEMO_ORG_ID,
-          feedbackId: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
-          cycleId: cycle2Id,
-          prioritySnapshot: PRIORITIES.MEDIUM,
-          calendarMode: defaultSettings.calendar.mode,
-          workDaysOfWeekUtc: [...defaultSettings.calendar.workDaysOfWeekUtc],
-          workStartHourUtc: defaultSettings.calendar.workStartHourUtc,
-          workEndHourUtc: defaultSettings.calendar.workEndHourUtc,
-          breakIntervalsUtc: defaultSettings.calendar.breakIntervalsUtc.map((b) => ({ ...b })),
-          holidayDates: defaultSettings.calendar.holidayDates.map((d) => asIsoDate(d)),
-          firstResponseTargetMs:
-            defaultSettings.slaPoliciesByPriority[PRIORITIES.MEDIUM].firstResponseTargetMs,
-          resolutionTargetMs:
-            defaultSettings.slaPoliciesByPriority[PRIORITIES.MEDIUM].resolutionTargetMs,
-          manifestationWindowMs: defaultSettings.feedbackManifestationWindowMs,
-          contestWindowMs: defaultSettings.feedbackContestWindowMs,
-          capturedAt: now,
-        },
-      ];
-
-      for (const snapshot of demoSlaSnapshots) {
-        await deps.repositories.feedback.feedbackSlaSnapshots.save(snapshot);
-      }
-
-      const demoPublicMessage: FeedbackMessage = {
-        id: asFeedbackMessageId('22222222-2222-4222-8222-222222221301'),
-        organizationId: DEMO_ORG_ID,
-        feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
-        cycleId: cycle1Id,
-        authorUserId: DEMO_MANAGER_USER_ID,
-        body: 'Recebemos sua sugestao e estamos ajustando o contraste do alerta preventivo de WIP.',
-        createdAt: now,
-      };
-      await deps.repositories.feedback.feedbackMessages.append(demoPublicMessage);
-
-      const demoInternalNote: FeedbackInternalNote = {
-        id: asFeedbackInternalNoteId('22222222-2222-4222-8222-222222221401'),
-        organizationId: DEMO_ORG_ID,
-        feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
-        cycleId: cycle1Id,
-        authorUserId: DEMO_MANAGER_USER_ID,
-        body: 'Nota interna de triagem: alinhar tokens WCAG AA com o time de apresentacao.',
-        mentionedUserIds: [DEMO_ADMIN_USER_ID],
-        createdAt: now,
-      };
-      await deps.repositories.feedback.feedbackInternalNotes.append(demoInternalNote);
-
-      await deps.repositories.demo.maintenanceEvents.append({
-        id: DEMO_MAINTENANCE_EVENT_ID,
-        organizationId: DEMO_ORG_ID,
-        action: MAINTENANCE_ACTIONS.SEED,
-        performedByUserId: DEMO_ADMIN_USER_ID,
-        status: MAINTENANCE_STATUSES.SUCCESS,
-        details: `Deterministic demo organization seed v${DEMO_SEED_VERSION} completed.`,
-        occurredAt: now,
+      await seedDemoOrganizationRecordsInsideTransaction(deps, demoCredentials, now, {
+        appendSeedMaintenanceEvent: true,
       });
 
       if (deps.eventBus) {
@@ -900,4 +420,501 @@ export async function ensureDemoOrganizationSeeded(
       });
     },
   );
+}
+
+/**
+ * Populates all canonical demo organization records inside an already-open Dexie transaction.
+ * Shared between initial idempotent seed and explicit demo baseline restoration (ADR-0016 DN-06).
+ */
+export async function seedDemoOrganizationRecordsInsideTransaction(
+  deps: DemoSeedDependencies,
+  demoCredentials: readonly LocalCredential[],
+  now: IsoDateTime = DEMO_DEFAULT_SEED_TIMESTAMP,
+  options: { readonly appendSeedMaintenanceEvent?: boolean } = {},
+): Promise<void> {
+  const demoUsers: readonly User[] = [
+    {
+      id: DEMO_ADMIN_USER_ID,
+      email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.ADMIN].email,
+      displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.ADMIN].displayName,
+      acceptedTermsAt: now,
+      emailVerifiedSimulated: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_MANAGER_USER_ID,
+      email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MANAGER].email,
+      displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MANAGER].displayName,
+      acceptedTermsAt: now,
+      emailVerifiedSimulated: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_MEMBER_USER_ID,
+      email: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MEMBER].email,
+      displayName: DEMO_CREDENTIALS_BY_ROLE[ORGANIZATION_ROLES.MEMBER].displayName,
+      acceptedTermsAt: now,
+      emailVerifiedSimulated: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  for (const user of demoUsers) {
+    const existingUser = await deps.repositories.users.users.findById(user.id);
+    if (!existingUser) {
+      await deps.repositories.users.users.save(user);
+    }
+  }
+
+  for (const credential of demoCredentials) {
+    const existingCredential = await deps.repositories.authentication.localCredentials.findByUserId(
+      credential.userId,
+    );
+    if (!existingCredential) {
+      await deps.repositories.authentication.localCredentials.save(credential);
+    }
+  }
+
+  const demoOrganization: Organization = {
+    id: DEMO_ORG_ID,
+    name: 'Organizacao Demonstrativa PMS',
+    slug: DEMO_ORG_SLUG,
+    description:
+      'Organizacao demonstrativa isolada para exploracao guiada do Project Management System.',
+    isDemo: true,
+    createdByUserId: DEMO_ADMIN_USER_ID,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await deps.repositories.organizations.organizations.save(demoOrganization);
+
+  const defaultSettings = createDefaultOrganizationSettings(DEMO_ORG_ID, now);
+  await deps.repositories.settings.organizationSettings.save(defaultSettings);
+
+  const memberships: readonly OrganizationMember[] = [
+    {
+      id: DEMO_ADMIN_MEMBERSHIP_ID,
+      organizationId: DEMO_ORG_ID,
+      userId: DEMO_ADMIN_USER_ID,
+      role: ORGANIZATION_ROLES.ADMIN,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
+      joinedAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_MANAGER_MEMBERSHIP_ID,
+      organizationId: DEMO_ORG_ID,
+      userId: DEMO_MANAGER_USER_ID,
+      role: ORGANIZATION_ROLES.MANAGER,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
+      joinedAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_MEMBER_MEMBERSHIP_ID,
+      organizationId: DEMO_ORG_ID,
+      userId: DEMO_MEMBER_USER_ID,
+      role: ORGANIZATION_ROLES.MEMBER,
+      status: MEMBERSHIP_STATUSES.ACTIVE,
+      joinedAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  for (const member of memberships) {
+    await deps.repositories.organizations.organizationMembers.save(member);
+  }
+
+  const demoTeam: Team = {
+    id: DEMO_TEAM_ID,
+    organizationId: DEMO_ORG_ID,
+    name: 'Equipe de Produto e Engenharia',
+    description: 'Equipe demonstrativa responsavel pelas entregas do projeto.',
+    managerUserIds: [DEMO_MANAGER_USER_ID],
+    createdByUserId: DEMO_ADMIN_USER_ID,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await deps.repositories.teams.teams.save(demoTeam);
+
+  const teamMembers: readonly TeamMember[] = [
+    {
+      id: asTeamMemberId('11111111-1111-4111-8111-111111111411'),
+      organizationId: DEMO_ORG_ID,
+      teamId: DEMO_TEAM_ID,
+      userId: DEMO_MANAGER_USER_ID,
+      joinedAt: now,
+    },
+    {
+      id: asTeamMemberId('11111111-1111-4111-8111-111111111412'),
+      organizationId: DEMO_ORG_ID,
+      teamId: DEMO_TEAM_ID,
+      userId: DEMO_MEMBER_USER_ID,
+      joinedAt: now,
+    },
+  ];
+  for (const teamMember of teamMembers) {
+    await deps.repositories.teams.teamMembers.save(teamMember);
+  }
+
+  const demoProject: Project = {
+    id: DEMO_PROJECT_ID,
+    organizationId: DEMO_ORG_ID,
+    teamId: DEMO_TEAM_ID,
+    name: 'Lancamento Plataforma PMS v1',
+    description: 'Projeto demonstrativo com quadro Kanban, WIP e metricas operacionais.',
+    status: PROJECT_STATUSES.ACTIVE,
+    ownerUserId: DEMO_MANAGER_USER_ID,
+    inactivityThresholdDays: 7,
+    createdByUserId: DEMO_ADMIN_USER_ID,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await deps.repositories.projects.projects.save(demoProject);
+
+  const projectMembers: readonly ProjectMember[] = [
+    {
+      id: asProjectMemberId('11111111-1111-4111-8111-111111111511'),
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      userId: DEMO_MANAGER_USER_ID,
+      projectRole: PROJECT_MEMBER_ROLES.MANAGER,
+      joinedAt: now,
+    },
+    {
+      id: asProjectMemberId('11111111-1111-4111-8111-111111111512'),
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      userId: DEMO_MEMBER_USER_ID,
+      projectRole: PROJECT_MEMBER_ROLES.PARTICIPANT,
+      joinedAt: now,
+    },
+  ];
+  for (const projectMember of projectMembers) {
+    await deps.repositories.projects.projectMembers.save(projectMember);
+  }
+
+  const demoBoard: ProjectBoard = {
+    id: DEMO_BOARD_ID,
+    organizationId: DEMO_ORG_ID,
+    projectId: DEMO_PROJECT_ID,
+    name: 'Quadro Principal',
+    isPrimary: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await deps.repositories.kanban.projectBoards.save(demoBoard);
+
+  const demoColumns: readonly BoardColumn[] = [
+    {
+      id: DEMO_COLUMN_IDS.TODO,
+      organizationId: DEMO_ORG_ID,
+      boardId: DEMO_BOARD_ID,
+      name: 'A Fazer',
+      columnRole: BOARD_COLUMN_ROLES.INITIAL,
+      order: 1,
+      wipLimit: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_COLUMN_IDS.IN_PROGRESS,
+      organizationId: DEMO_ORG_ID,
+      boardId: DEMO_BOARD_ID,
+      name: 'Em Execucao',
+      columnRole: BOARD_COLUMN_ROLES.OPERATIONAL,
+      order: 2,
+      wipLimit: 3,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_COLUMN_IDS.REVIEW,
+      organizationId: DEMO_ORG_ID,
+      boardId: DEMO_BOARD_ID,
+      name: 'Em Revisao',
+      columnRole: BOARD_COLUMN_ROLES.OPERATIONAL,
+      order: 3,
+      wipLimit: 2,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_COLUMN_IDS.DONE,
+      organizationId: DEMO_ORG_ID,
+      boardId: DEMO_BOARD_ID,
+      name: 'Concluido',
+      columnRole: BOARD_COLUMN_ROLES.FINAL,
+      order: 4,
+      wipLimit: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  await deps.repositories.kanban.boardColumns.saveMany(DEMO_ORG_ID, demoColumns);
+
+  const demoTasks: readonly Task[] = [
+    {
+      id: DEMO_TASK_IDS.FOUNDATION_TASK,
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      boardId: DEMO_BOARD_ID,
+      columnId: DEMO_COLUMN_IDS.IN_PROGRESS,
+      title: 'Validar persistencia local Dexie e isolamento multi-organizacao',
+      description:
+        'Garantir que todas as operacoes respeitem organizationId e transacoes atomicas.',
+      status: TASK_STATUSES.IN_PROGRESS,
+      priority: PRIORITIES.HIGH,
+      assigneeId: DEMO_MEMBER_USER_ID,
+      order: 1,
+      tagIds: [],
+      lastMovedAt: now,
+      lastActivityAt: now,
+      startedAt: now,
+      createdByUserId: DEMO_MANAGER_USER_ID,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_TASK_IDS.KANBAN_FLOW_TASK,
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      boardId: DEMO_BOARD_ID,
+      columnId: DEMO_COLUMN_IDS.TODO,
+      title: 'Revisar limites de WIP e fluxo operacional do quadro Kanban',
+      description: 'Configurar limites de WIP e politicas de movimentacao de cartoes.',
+      status: TASK_STATUSES.TODO,
+      priority: PRIORITIES.MEDIUM,
+      assigneeId: DEMO_MANAGER_USER_ID,
+      order: 1,
+      tagIds: [],
+      lastMovedAt: now,
+      lastActivityAt: now,
+      createdByUserId: DEMO_MANAGER_USER_ID,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  for (const task of demoTasks) {
+    await deps.repositories.tasks.tasks.save(task);
+  }
+
+  const demoExecutionCycles: readonly TaskExecutionCycle[] = [
+    {
+      id: asTaskExecutionCycleId('11111111-1111-4111-8111-111111111811'),
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      taskId: DEMO_TASK_IDS.FOUNDATION_TASK,
+      cycleNumber: 1,
+      startedAt: now,
+      effectiveStartedAt: now,
+    },
+    {
+      id: asTaskExecutionCycleId('11111111-1111-4111-8111-111111111812'),
+      organizationId: DEMO_ORG_ID,
+      projectId: DEMO_PROJECT_ID,
+      taskId: DEMO_TASK_IDS.KANBAN_FLOW_TASK,
+      cycleNumber: 1,
+      startedAt: now,
+    },
+  ];
+  for (const cycle of demoExecutionCycles) {
+    await deps.repositories.tasks.taskExecutionCycles.save(cycle);
+  }
+
+  const catalog = buildDeterministicFeedbackCatalog(now);
+  for (const category of catalog.categories) {
+    await deps.repositories.feedback.feedbackCategories.saveCategory(category);
+  }
+  for (const version of catalog.categoryVersions) {
+    await deps.repositories.feedback.feedbackCategories.saveVersion(version);
+  }
+  for (const reason of catalog.reasons) {
+    await deps.repositories.feedback.feedbackContestReasons.saveReason(reason);
+  }
+  for (const version of catalog.reasonVersions) {
+    await deps.repositories.feedback.feedbackContestReasons.saveVersion(version);
+  }
+
+  const bugCategory = catalog.categories[0]!;
+  const improvementCategory = catalog.categories[1]!;
+  const nowMs = Date.parse(now);
+  const manifestationDeadline = asIsoDateTime(
+    new Date(nowMs + defaultSettings.feedbackManifestationWindowMs).toISOString(),
+  );
+  const contestDeadline = asIsoDateTime(
+    new Date(nowMs + defaultSettings.feedbackContestWindowMs).toISOString(),
+  );
+
+  const cycle1Id = asFeedbackCycleId('22222222-2222-4222-8222-222222221101');
+  const cycle2Id = asFeedbackCycleId('22222222-2222-4222-8222-222222221102');
+  const snapshot1Id = asFeedbackSlaSnapshotId('22222222-2222-4222-8222-222222221201');
+  const snapshot2Id = asFeedbackSlaSnapshotId('22222222-2222-4222-8222-222222221202');
+
+  const demoFeedbacks: readonly Feedback[] = [
+    {
+      id: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
+      organizationId: DEMO_ORG_ID,
+      authorUserId: DEMO_MEMBER_USER_ID,
+      moduleKey: 'kanban',
+      categoryId: bugCategory.id,
+      categoryVersionId: bugCategory.currentVersionId,
+      title: 'Ajustar indicacao visual de limite WIP no quadro Kanban',
+      description:
+        'Quando uma coluna atinge o limite de WIP, o destaque preventivo pode ficar mais evidente no modo teclado.',
+      priority: PRIORITIES.HIGH,
+      status: FEEDBACK_STATUSES.IN_PROGRESS,
+      assigneeId: DEMO_MANAGER_USER_ID,
+      currentCycleId: cycle1Id,
+      authorConfirmedResolution: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
+      organizationId: DEMO_ORG_ID,
+      authorUserId: DEMO_MEMBER_USER_ID,
+      moduleKey: 'focus',
+      categoryId: improvementCategory.id,
+      categoryVersionId: improvementCategory.currentVersionId,
+      title: 'Atalho rapido para limpar filtros do Modo Foco',
+      description: 'Incluir botao de reset rapido dos filtros no painel pessoal do Modo Foco.',
+      priority: PRIORITIES.MEDIUM,
+      status: FEEDBACK_STATUSES.RESOLVED,
+      assigneeId: DEMO_ADMIN_USER_ID,
+      currentCycleId: cycle2Id,
+      authorConfirmedResolution: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  for (const feedback of demoFeedbacks) {
+    await deps.repositories.feedback.feedbacks.save(feedback);
+  }
+
+  const demoFeedbackCycles: readonly FeedbackCycle[] = [
+    {
+      id: cycle1Id,
+      organizationId: DEMO_ORG_ID,
+      feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
+      cycleNumber: 1,
+      origin: CYCLE_ORIGINS.INITIAL,
+      status: FEEDBACK_STATUSES.IN_PROGRESS,
+      prioritySnapshot: PRIORITIES.HIGH,
+      initialAssigneeId: DEMO_MANAGER_USER_ID,
+      assigneeId: DEMO_MANAGER_USER_ID,
+      slaSnapshotId: snapshot1Id,
+      startedAt: now,
+      firstRespondedAt: now,
+      authorConfirmedResolution: false,
+    },
+    {
+      id: cycle2Id,
+      organizationId: DEMO_ORG_ID,
+      feedbackId: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
+      cycleNumber: 1,
+      origin: CYCLE_ORIGINS.INITIAL,
+      status: FEEDBACK_STATUSES.RESOLVED,
+      prioritySnapshot: PRIORITIES.MEDIUM,
+      initialAssigneeId: DEMO_ADMIN_USER_ID,
+      assigneeId: DEMO_ADMIN_USER_ID,
+      slaSnapshotId: snapshot2Id,
+      startedAt: now,
+      firstRespondedAt: now,
+      resolvedAt: now,
+      resolutionDescription: 'Botao de limpeza rapida implementado e validado na interface.',
+      manifestationDeadlineAt: manifestationDeadline,
+      contestDeadlineAt: contestDeadline,
+      authorConfirmedResolution: false,
+    },
+  ];
+
+  for (const cycle of demoFeedbackCycles) {
+    await deps.repositories.feedback.feedbackCycles.save(cycle);
+  }
+
+  const demoSlaSnapshots: readonly FeedbackSlaSnapshot[] = [
+    {
+      id: snapshot1Id,
+      organizationId: DEMO_ORG_ID,
+      feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
+      cycleId: cycle1Id,
+      prioritySnapshot: PRIORITIES.HIGH,
+      calendarMode: defaultSettings.calendar.mode,
+      workDaysOfWeekUtc: [...defaultSettings.calendar.workDaysOfWeekUtc],
+      workStartHourUtc: defaultSettings.calendar.workStartHourUtc,
+      workEndHourUtc: defaultSettings.calendar.workEndHourUtc,
+      breakIntervalsUtc: defaultSettings.calendar.breakIntervalsUtc.map((b) => ({ ...b })),
+      holidayDates: defaultSettings.calendar.holidayDates.map((d) => asIsoDate(d)),
+      firstResponseTargetMs:
+        defaultSettings.slaPoliciesByPriority[PRIORITIES.HIGH].firstResponseTargetMs,
+      resolutionTargetMs: defaultSettings.slaPoliciesByPriority[PRIORITIES.HIGH].resolutionTargetMs,
+      manifestationWindowMs: defaultSettings.feedbackManifestationWindowMs,
+      contestWindowMs: defaultSettings.feedbackContestWindowMs,
+      capturedAt: now,
+    },
+    {
+      id: snapshot2Id,
+      organizationId: DEMO_ORG_ID,
+      feedbackId: DEMO_FEEDBACK_IDS.RESOLVED_IMPROVEMENT,
+      cycleId: cycle2Id,
+      prioritySnapshot: PRIORITIES.MEDIUM,
+      calendarMode: defaultSettings.calendar.mode,
+      workDaysOfWeekUtc: [...defaultSettings.calendar.workDaysOfWeekUtc],
+      workStartHourUtc: defaultSettings.calendar.workStartHourUtc,
+      workEndHourUtc: defaultSettings.calendar.workEndHourUtc,
+      breakIntervalsUtc: defaultSettings.calendar.breakIntervalsUtc.map((b) => ({ ...b })),
+      holidayDates: defaultSettings.calendar.holidayDates.map((d) => asIsoDate(d)),
+      firstResponseTargetMs:
+        defaultSettings.slaPoliciesByPriority[PRIORITIES.MEDIUM].firstResponseTargetMs,
+      resolutionTargetMs:
+        defaultSettings.slaPoliciesByPriority[PRIORITIES.MEDIUM].resolutionTargetMs,
+      manifestationWindowMs: defaultSettings.feedbackManifestationWindowMs,
+      contestWindowMs: defaultSettings.feedbackContestWindowMs,
+      capturedAt: now,
+    },
+  ];
+
+  for (const snapshot of demoSlaSnapshots) {
+    await deps.repositories.feedback.feedbackSlaSnapshots.save(snapshot);
+  }
+
+  const demoPublicMessage: FeedbackMessage = {
+    id: asFeedbackMessageId('22222222-2222-4222-8222-222222221301'),
+    organizationId: DEMO_ORG_ID,
+    feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
+    cycleId: cycle1Id,
+    authorUserId: DEMO_MANAGER_USER_ID,
+    body: 'Recebemos sua sugestao e estamos ajustando o contraste do alerta preventivo de WIP.',
+    createdAt: now,
+  };
+  await deps.repositories.feedback.feedbackMessages.append(demoPublicMessage);
+
+  const demoInternalNote: FeedbackInternalNote = {
+    id: asFeedbackInternalNoteId('22222222-2222-4222-8222-222222221401'),
+    organizationId: DEMO_ORG_ID,
+    feedbackId: DEMO_FEEDBACK_IDS.IN_PROGRESS_BUG,
+    cycleId: cycle1Id,
+    authorUserId: DEMO_MANAGER_USER_ID,
+    body: 'Nota interna de triagem: alinhar tokens WCAG AA com o time de apresentacao.',
+    mentionedUserIds: [DEMO_ADMIN_USER_ID],
+    createdAt: now,
+  };
+  await deps.repositories.feedback.feedbackInternalNotes.append(demoInternalNote);
+
+  if (options.appendSeedMaintenanceEvent !== false) {
+    await deps.repositories.demo.maintenanceEvents.append({
+      id: DEMO_MAINTENANCE_EVENT_ID,
+      organizationId: DEMO_ORG_ID,
+      action: MAINTENANCE_ACTIONS.SEED,
+      performedByUserId: DEMO_ADMIN_USER_ID,
+      status: MAINTENANCE_STATUSES.SUCCESS,
+      details: `Deterministic demo organization seed v${DEMO_SEED_VERSION} completed.`,
+      occurredAt: now,
+    });
+  }
 }

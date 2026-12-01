@@ -1,6 +1,12 @@
-import type { ExplicitDenyRule, PermissionGrant } from '@/modules/authorization';
+import type {
+  AuthorizationPolicyConfig,
+  ExplicitDenyRule,
+  PermissionGrant,
+} from '@/modules/authorization';
 import type {
   BackupId,
+  CorrelationId,
+  EventActorId,
   IsoDateTime,
   MembershipStatus,
   OrganizationId,
@@ -67,6 +73,24 @@ export interface BackupDemoBaselineRestoreInput {
   readonly details?: string;
 }
 
+export type BackupAuditCategory = 'BACKUP' | 'EXPORT' | 'DEMO_MAINTENANCE';
+export type BackupAuditResult = 'SUCCESS' | 'DENIED' | 'FAILURE';
+
+export interface BackupAuditEntry {
+  readonly organizationId: OrganizationId;
+  readonly actorId: EventActorId;
+  readonly occurredAt: IsoDateTime;
+  readonly category: BackupAuditCategory;
+  readonly eventType: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly before?: Readonly<Record<string, unknown>>;
+  readonly after?: Readonly<Record<string, unknown>>;
+  readonly result: BackupAuditResult;
+  readonly justification?: string;
+  readonly correlationId: CorrelationId;
+}
+
 export interface BackupContextPort {
   getActorProfile(
     organizationId: OrganizationId,
@@ -75,6 +99,8 @@ export interface BackupContextPort {
   getOrganizationMetadata(
     organizationId: OrganizationId,
   ): Promise<BackupOrganizationMetadataSnapshot | null>;
+  getPolicyConfig(organizationId: OrganizationId): Promise<AuthorizationPolicyConfig>;
+  getSchemaVersion(): number;
   collectOrganizationSnapshot(organizationId: OrganizationId): Promise<BackupOrganizationSnapshot>;
   replaceOrganizationSnapshot(
     organizationId: OrganizationId,
@@ -88,4 +114,5 @@ export interface BackupContextPort {
     input: BackupDemoBaselineRestoreInput,
   ): Promise<BackupMaintenanceEventSnapshot>;
   appendMaintenanceEvent(event: BackupMaintenanceEventSnapshot): Promise<void>;
+  appendAuditEvent(entry: BackupAuditEntry): Promise<void>;
 }

@@ -1,5 +1,8 @@
 import type { ExplicitDenyRule, PermissionGrant } from '@/modules/authorization';
 import type {
+  CorrelationId,
+  EventActorId,
+  IsoDateTime,
   MembershipStatus,
   OrganizationId,
   OrganizationRole,
@@ -36,6 +39,20 @@ export interface SettingsOrganizationSnapshot {
   readonly isDemoOrganization: boolean;
 }
 
+export interface SettingsAuditEntry {
+  readonly organizationId: OrganizationId;
+  readonly actorId: EventActorId;
+  readonly occurredAt: IsoDateTime;
+  readonly eventType: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly before?: Readonly<Record<string, unknown>>;
+  readonly after?: Readonly<Record<string, unknown>>;
+  readonly result: 'SUCCESS' | 'DENIED' | 'FAILURE';
+  readonly justification?: string;
+  readonly correlationId: CorrelationId;
+}
+
 export interface SettingsContextPort {
   getActorProfile(
     organizationId: OrganizationId,
@@ -44,4 +61,5 @@ export interface SettingsContextPort {
   getOrganizationMetadata(
     organizationId: OrganizationId,
   ): Promise<SettingsOrganizationSnapshot | null>;
+  appendAuditEvent(entry: SettingsAuditEntry): Promise<void>;
 }

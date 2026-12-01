@@ -243,14 +243,13 @@ export class SearchService {
           ? { createdBy: subtask.taskCreatedByUserId }
           : {}),
         ...(subtask.taskAssigneeId !== undefined ? { assigneeId: subtask.taskAssigneeId } : {}),
-        taskParticipantIds: subtask.taskParticipantIds,
         participantIds: subtask.taskParticipantIds,
         ...(subtask.projectArchivedAt !== undefined
           ? { projectArchivedAt: subtask.projectArchivedAt }
           : project?.archivedAt !== undefined
             ? { projectArchivedAt: project.archivedAt }
             : {}),
-      } as unknown as Parameters<typeof evaluateAuthorization>[0]['resource'],
+      },
       context: { now },
     });
     return decision.allowed;

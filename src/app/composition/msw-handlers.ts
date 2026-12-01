@@ -16,6 +16,7 @@ import {
   type CreateExplicitDenyRuleInput,
   type GrantPermissionInput,
 } from '@/modules/authorization';
+import { BackupService } from '@/modules/backups';
 import {
   BottleneckService,
   asBottleneckAlertId,
@@ -58,6 +59,7 @@ import {
   type UpdateFeedbackTriageInput,
 } from '@/modules/feedback';
 import { FocusService, type UpdateFocusPreferencesInput } from '@/modules/focus';
+import { HelpService } from '@/modules/help';
 import {
   ImpedimentService,
   type CreateImpedimentInput,
@@ -77,6 +79,7 @@ import {
   type UpdateColumnInput,
 } from '@/modules/kanban';
 import { NotificationService } from '@/modules/notifications';
+import { OnboardingService } from '@/modules/onboarding';
 import {
   OrganizationService,
   type CreateOrganizationInput,
@@ -91,6 +94,7 @@ import {
 } from '@/modules/projects';
 import { ReportService } from '@/modules/reports';
 import { SearchService } from '@/modules/search';
+import { SettingsService } from '@/modules/settings';
 import {
   TaskService,
   asTagId,
@@ -110,6 +114,7 @@ import {
   type UpdateTaskInput,
 } from '@/modules/tasks';
 import { TeamService, type CreateTeamInput, type UpdateTeamInput } from '@/modules/teams';
+import { TrashService } from '@/modules/trash';
 import { UserService, type UpdateMyProfileInput } from '@/modules/users';
 import {
   AuthenticationError,
@@ -159,7 +164,12 @@ import {
   type UserId,
 } from '@/shared/kernel';
 import { createLogger } from '@/shared/logging';
-import { PMS_DATABASE_NAME, PMS_SCHEMA_VERSION } from '@/shared/persistence';
+import {
+  PMS_DATABASE_NAME,
+  PMS_SCHEMA_VERSION,
+  createPmsDatabase,
+  type PmsDatabase,
+} from '@/shared/persistence';
 import { createAnalyticsPortsAdapter } from './analytics-ports-adapter';
 import { createAnalyticsAndReportsMswHandlers } from './analytics-reports-msw-handlers';
 import { createAuditContextAdapter } from './audit-ports-adapter';
@@ -167,6 +177,7 @@ import {
   createAuthorizationAuditWriterAdapter,
   createAuthorizationContextLookupAdapter,
 } from './authorization-ports-adapter';
+import { createBackupsPortsAdapter } from './backups-ports-adapter';
 import type { AppServicesRegistry } from './container';
 import {
   DEMO_ORG_ID,
@@ -174,25 +185,31 @@ import {
   type DemoOrganizationSeedResult,
 } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
+import { createHelpPortsAdapter } from './help-ports-adapter';
 import { createNotificationsContextAdapter } from './notifications-ports-adapter';
+import { createOnboardingPortsAdapter } from './onboarding-ports-adapter';
 import { createPhase11MswHandlers } from './phase11-msw-handlers';
+import { createPhase12MswHandlers } from './phase12-msw-handlers';
 import {
   createProjectBoardInitializerAdapter,
   createProjectTeamLookupAdapter,
 } from './project-ports-adapter';
 import type { AppRepositoriesRegistry } from './repositories-registry';
 import { createSearchContextAdapter } from './search-ports-adapter';
+import { createSettingsPortsAdapter } from './settings-ports-adapter';
 import {
   createDependencyWorkContextAdapter,
   createImpedimentWorkContextAdapter,
   createTaskProjectContextAdapter,
 } from './task-ports-adapter';
+import { createTrashPortsAdapter } from './trash-ports-adapter';
 import {
   createBottleneckWorkContextAdapter,
   createFocusWorkContextAdapter,
 } from './work-intelligence-ports-adapter';
 
 export interface MswCompositionDependencies {
+  readonly db?: PmsDatabase;
   readonly repositories: AppRepositoriesRegistry;
   readonly transactionPort: TransactionPort;
   readonly eventBus: DomainEventPublisherPort;
@@ -494,6 +511,33 @@ function resolveMswServices(deps: MswCompositionDependencies): AppServicesRegist
     ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
   });
 
+  const resolvedDbForBackups = deps.db ?? createPmsDatabase();
+
+  const taskService = new TaskService({
+    tasks: deps.repositories.tasks.tasks,
+    taskParticipants: deps.repositories.tasks.taskParticipants,
+    subtasks: deps.repositories.tasks.subtasks,
+    taskPauses: deps.repositories.tasks.taskPauses,
+    taskExecutionCycles: deps.repositories.tasks.taskExecutionCycles,
+    taskComments: deps.repositories.tasks.taskComments,
+    taskAttachments: deps.repositories.tasks.taskAttachments,
+    tags: deps.repositories.tasks.tags,
+    taskDeadlineHistory: deps.repositories.tasks.taskDeadlineHistory,
+    taskDependencies: deps.repositories.dependencies.taskDependencies,
+    impediments: deps.repositories.impediments.impediments,
+    attachmentBlobStore,
+    projectContext: createTaskProjectContextAdapter(deps.repositories),
+    organizationMembers: deps.repositories.organizations.organizationMembers,
+    organizationSettings: deps.repositories.settings.organizationSettings,
+    permissionGrants: deps.repositories.authorization.permissionGrants,
+    explicitDenyRules: deps.repositories.authorization.explicitDenyRules,
+    auditEvents: deps.repositories.audit.auditEvents,
+    transactionPort: deps.transactionPort,
+    eventBus: deps.eventBus,
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+    ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+  });
+
   return Object.freeze({
     auth: new AuthService({
       users: deps.repositories.users.users,
@@ -606,30 +650,7 @@ function resolveMswServices(deps: MswCompositionDependencies): AppServicesRegist
       ...(deps.now !== undefined ? { now: deps.now } : {}),
       ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
     }),
-    tasks: new TaskService({
-      tasks: deps.repositories.tasks.tasks,
-      taskParticipants: deps.repositories.tasks.taskParticipants,
-      subtasks: deps.repositories.tasks.subtasks,
-      taskPauses: deps.repositories.tasks.taskPauses,
-      taskExecutionCycles: deps.repositories.tasks.taskExecutionCycles,
-      taskComments: deps.repositories.tasks.taskComments,
-      taskAttachments: deps.repositories.tasks.taskAttachments,
-      tags: deps.repositories.tasks.tags,
-      taskDeadlineHistory: deps.repositories.tasks.taskDeadlineHistory,
-      taskDependencies: deps.repositories.dependencies.taskDependencies,
-      impediments: deps.repositories.impediments.impediments,
-      attachmentBlobStore,
-      projectContext: createTaskProjectContextAdapter(deps.repositories),
-      organizationMembers: deps.repositories.organizations.organizationMembers,
-      organizationSettings: deps.repositories.settings.organizationSettings,
-      permissionGrants: deps.repositories.authorization.permissionGrants,
-      explicitDenyRules: deps.repositories.authorization.explicitDenyRules,
-      auditEvents: deps.repositories.audit.auditEvents,
-      transactionPort: deps.transactionPort,
-      eventBus: deps.eventBus,
-      ...(deps.now !== undefined ? { now: deps.now } : {}),
-      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
-    }),
+    tasks: taskService,
     dependencies: new DependencyService({
       taskDependencies: deps.repositories.dependencies.taskDependencies,
       workContext: createDependencyWorkContextAdapter(deps.repositories),
@@ -757,6 +778,64 @@ function resolveMswServices(deps: MswCompositionDependencies): AppServicesRegist
         repositories: deps.repositories,
         ...(deps.now !== undefined ? { now: deps.now } : {}),
       }),
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    }),
+    backups: new BackupService({
+      backups: deps.repositories.backups.backups,
+      context: createBackupsPortsAdapter({
+        db: resolvedDbForBackups,
+        repositories: deps.repositories,
+        transactionPort: deps.transactionPort,
+        eventBus: deps.eventBus,
+        passwordVerifier,
+        attachmentBlobStore,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+        ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+      }),
+      transactionPort: deps.transactionPort,
+      eventBus: deps.eventBus,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+    }),
+    trash: new TrashService({
+      context: createTrashPortsAdapter({
+        repositories: deps.repositories,
+        transactionPort: deps.transactionPort,
+        attachmentBlobStore,
+        getTaskService: () => taskService,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+        ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+      }),
+      transactionPort: deps.transactionPort,
+      eventBus: deps.eventBus,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+    }),
+    settings: new SettingsService({
+      organizationSettings: deps.repositories.settings.organizationSettings,
+      context: createSettingsPortsAdapter({
+        repositories: deps.repositories,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+        ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+      }),
+      transactionPort: deps.transactionPort,
+      eventBus: deps.eventBus,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+    }),
+    onboarding: new OnboardingService({
+      onboardingProgress: deps.repositories.onboarding.onboardingProgress,
+      context: createOnboardingPortsAdapter({
+        repositories: deps.repositories,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+      }),
+      transactionPort: deps.transactionPort,
+      eventBus: deps.eventBus,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.generateUuid !== undefined ? { generateUuid: deps.generateUuid } : {}),
+    }),
+    help: new HelpService({
+      context: createHelpPortsAdapter(deps.repositories),
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     }),
     authorization: new AuthorizationManagementService({
@@ -4360,6 +4439,13 @@ export function createMswHandlers(deps: MswCompositionDependencies): readonly Ht
     }),
 
     ...createPhase11MswHandlers({
+      services,
+      withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
+      requireActorUserId,
+      buildSuccessResponse,
+    }),
+
+    ...createPhase12MswHandlers({
       services,
       withSimulatedEndpoint: (handler) => withSimulatedEndpoint(deps, handler),
       requireActorUserId,

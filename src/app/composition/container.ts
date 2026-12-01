@@ -11,20 +11,25 @@ import {
   InMemoryEphemeralSessionPointer,
 } from '@/modules/authentication/infrastructure/session/ephemeral-session-pointer';
 import { AuthorizationManagementService } from '@/modules/authorization';
+import { BackupService } from '@/modules/backups';
 import { BottleneckService } from '@/modules/bottlenecks';
 import { DependencyService } from '@/modules/dependencies';
 import { FeedbackService } from '@/modules/feedback';
 import { FocusService } from '@/modules/focus';
+import { HelpService } from '@/modules/help';
 import { ImpedimentService } from '@/modules/impediments';
 import { InvitationService } from '@/modules/invitations';
 import { KanbanService } from '@/modules/kanban';
 import { NotificationService } from '@/modules/notifications';
+import { OnboardingService } from '@/modules/onboarding';
 import { OrganizationService } from '@/modules/organizations';
 import { ProjectService } from '@/modules/projects';
 import { ReportService } from '@/modules/reports';
 import { SearchService } from '@/modules/search';
+import { SettingsService } from '@/modules/settings';
 import { TaskService } from '@/modules/tasks';
 import { TeamService } from '@/modules/teams';
+import { TrashService } from '@/modules/trash';
 import { UserService } from '@/modules/users';
 import { env as defaultEnv, type AppEnv } from '@/shared/config';
 import {
@@ -56,20 +61,25 @@ import {
   createAuthorizationAuditWriterAdapter,
   createAuthorizationContextLookupAdapter,
 } from './authorization-ports-adapter';
+import { createBackupsPortsAdapter } from './backups-ports-adapter';
 import { ensureDemoOrganizationSeeded, type DemoOrganizationSeedResult } from './demo-seed';
 import { createFeedbackContextAdapter } from './feedback-ports-adapter';
+import { createHelpPortsAdapter } from './help-ports-adapter';
 import { createNotificationsContextAdapter } from './notifications-ports-adapter';
+import { createOnboardingPortsAdapter } from './onboarding-ports-adapter';
 import {
   createProjectBoardInitializerAdapter,
   createProjectTeamLookupAdapter,
 } from './project-ports-adapter';
 import { createRepositoriesRegistry, type AppRepositoriesRegistry } from './repositories-registry';
 import { createSearchContextAdapter } from './search-ports-adapter';
+import { createSettingsPortsAdapter } from './settings-ports-adapter';
 import {
   createDependencyWorkContextAdapter,
   createImpedimentWorkContextAdapter,
   createTaskProjectContextAdapter,
 } from './task-ports-adapter';
+import { createTrashPortsAdapter } from './trash-ports-adapter';
 import {
   createBottleneckWorkContextAdapter,
   createFocusWorkContextAdapter,
@@ -94,6 +104,11 @@ export interface AppServicesRegistry {
   readonly notifications: NotificationService;
   readonly audit: AuditService;
   readonly search: SearchService;
+  readonly backups: BackupService;
+  readonly trash: TrashService;
+  readonly settings: SettingsService;
+  readonly onboarding: OnboardingService;
+  readonly help: HelpService;
   readonly authorization: AuthorizationManagementService;
 }
 
@@ -220,6 +235,32 @@ export function createAppContainer(
     ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
   });
 
+  const taskService = new TaskService({
+    tasks: resolvedRepositories.tasks.tasks,
+    taskParticipants: resolvedRepositories.tasks.taskParticipants,
+    subtasks: resolvedRepositories.tasks.subtasks,
+    taskPauses: resolvedRepositories.tasks.taskPauses,
+    taskExecutionCycles: resolvedRepositories.tasks.taskExecutionCycles,
+    taskComments: resolvedRepositories.tasks.taskComments,
+    taskAttachments: resolvedRepositories.tasks.taskAttachments,
+    tags: resolvedRepositories.tasks.tags,
+    taskDeadlineHistory: resolvedRepositories.tasks.taskDeadlineHistory,
+    taskDependencies: resolvedRepositories.dependencies.taskDependencies,
+    impediments: resolvedRepositories.impediments.impediments,
+    attachmentBlobStore: resolvedAttachmentBlobStore,
+    projectContext: createTaskProjectContextAdapter(resolvedRepositories),
+    organizationMembers: resolvedRepositories.organizations.organizationMembers,
+    organizationSettings: resolvedRepositories.settings.organizationSettings,
+    permissionGrants: resolvedRepositories.authorization.permissionGrants,
+    explicitDenyRules: resolvedRepositories.authorization.explicitDenyRules,
+    auditEvents: resolvedRepositories.audit.auditEvents,
+    transactionPort: resolvedTransactionPort,
+    eventBus: resolvedEventBus,
+    logger: resolvedLogger,
+    ...(options.now !== undefined ? { now: options.now } : {}),
+    ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+  });
+
   const resolvedServices: AppServicesRegistry =
     options.services ??
     Object.freeze({
@@ -332,31 +373,7 @@ export function createAppContainer(
         ...(options.now !== undefined ? { now: options.now } : {}),
         ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
       }),
-      tasks: new TaskService({
-        tasks: resolvedRepositories.tasks.tasks,
-        taskParticipants: resolvedRepositories.tasks.taskParticipants,
-        subtasks: resolvedRepositories.tasks.subtasks,
-        taskPauses: resolvedRepositories.tasks.taskPauses,
-        taskExecutionCycles: resolvedRepositories.tasks.taskExecutionCycles,
-        taskComments: resolvedRepositories.tasks.taskComments,
-        taskAttachments: resolvedRepositories.tasks.taskAttachments,
-        tags: resolvedRepositories.tasks.tags,
-        taskDeadlineHistory: resolvedRepositories.tasks.taskDeadlineHistory,
-        taskDependencies: resolvedRepositories.dependencies.taskDependencies,
-        impediments: resolvedRepositories.impediments.impediments,
-        attachmentBlobStore: resolvedAttachmentBlobStore,
-        projectContext: createTaskProjectContextAdapter(resolvedRepositories),
-        organizationMembers: resolvedRepositories.organizations.organizationMembers,
-        organizationSettings: resolvedRepositories.settings.organizationSettings,
-        permissionGrants: resolvedRepositories.authorization.permissionGrants,
-        explicitDenyRules: resolvedRepositories.authorization.explicitDenyRules,
-        auditEvents: resolvedRepositories.audit.auditEvents,
-        transactionPort: resolvedTransactionPort,
-        eventBus: resolvedEventBus,
-        logger: resolvedLogger,
-        ...(options.now !== undefined ? { now: options.now } : {}),
-        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
-      }),
+      tasks: taskService,
       dependencies: new DependencyService({
         taskDependencies: resolvedRepositories.dependencies.taskDependencies,
         workContext: createDependencyWorkContextAdapter(resolvedRepositories),
@@ -466,6 +483,68 @@ export function createAppContainer(
           repositories: resolvedRepositories,
           ...(options.now !== undefined ? { now: options.now } : {}),
         }),
+        ...(options.now !== undefined ? { now: options.now } : {}),
+      }),
+      backups: new BackupService({
+        backups: resolvedRepositories.backups.backups,
+        context: createBackupsPortsAdapter({
+          db: resolvedDb,
+          repositories: resolvedRepositories,
+          transactionPort: resolvedTransactionPort,
+          eventBus: resolvedEventBus,
+          passwordVerifier: resolvedPasswordVerifier,
+          attachmentBlobStore: resolvedAttachmentBlobStore,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+          ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+        }),
+        transactionPort: resolvedTransactionPort,
+        eventBus: resolvedEventBus,
+        logger: resolvedLogger,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      trash: new TrashService({
+        context: createTrashPortsAdapter({
+          repositories: resolvedRepositories,
+          transactionPort: resolvedTransactionPort,
+          attachmentBlobStore: resolvedAttachmentBlobStore,
+          getTaskService: () => taskService,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+          ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+        }),
+        transactionPort: resolvedTransactionPort,
+        eventBus: resolvedEventBus,
+        logger: resolvedLogger,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      settings: new SettingsService({
+        organizationSettings: resolvedRepositories.settings.organizationSettings,
+        context: createSettingsPortsAdapter({
+          repositories: resolvedRepositories,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+          ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+        }),
+        transactionPort: resolvedTransactionPort,
+        eventBus: resolvedEventBus,
+        logger: resolvedLogger,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      onboarding: new OnboardingService({
+        onboardingProgress: resolvedRepositories.onboarding.onboardingProgress,
+        context: createOnboardingPortsAdapter({
+          repositories: resolvedRepositories,
+          ...(options.now !== undefined ? { now: options.now } : {}),
+        }),
+        transactionPort: resolvedTransactionPort,
+        eventBus: resolvedEventBus,
+        logger: resolvedLogger,
+        ...(options.now !== undefined ? { now: options.now } : {}),
+        ...(options.generateUuid !== undefined ? { generateUuid: options.generateUuid } : {}),
+      }),
+      help: new HelpService({
+        context: createHelpPortsAdapter(resolvedRepositories),
         ...(options.now !== undefined ? { now: options.now } : {}),
       }),
       authorization: new AuthorizationManagementService({

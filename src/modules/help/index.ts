@@ -16,3 +16,13 @@ export {
   type HelpEntry,
   type HelpEntryType,
 } from './domain/help';
+export type {
+  HelpActorProfileSnapshot,
+  HelpContextPort,
+} from './application/ports/help-context.port';
+export {
+  HelpService,
+  type HelpContextualTipsInput,
+  type HelpSearchInput,
+  type HelpServiceDependencies,
+} from './application/services/help-service';
