@@ -13,6 +13,11 @@ import {
   type AppCompositionContainer,
 } from '@/app/composition';
 import { NOTIFICATION_POLL_INTERVAL_MS } from '@/app/providers';
+import {
+  createPwaController,
+  type PwaRegisterSwFn,
+  type PwaRegisterSwOptions,
+} from '@/app/pwa/pwa-controller';
 import { appRoutes } from '@/app/router/routes';
 import { InMemoryEphemeralSessionPointer } from '@/modules/authentication/infrastructure/session/ephemeral-session-pointer';
 import { GRANT_STATUSES, PERMISSION_CODES, PERMISSION_SCOPE_TYPES } from '@/modules/authorization';
@@ -58,7 +63,11 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       if (activeContainer.db.isOpen()) {
         activeContainer.db.close();
       }
+      if (activeContainer.monitoringDb.isOpen()) {
+        activeContainer.monitoringDb.close();
+      }
       await activeContainer.db.delete();
+      await activeContainer.monitoringDb.delete();
       activeContainer = null;
     }
   }
@@ -136,6 +145,9 @@ describe('App foundation shell, routing, theme and accessibility', () => {
     ).not.toBeInTheDocument();
     expect(
       within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.help'] }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: ptBRMessages['nav.monitoring'] }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('region', { name: ptBRMessages['onboardingBanner.regionLabel'] }),
@@ -643,6 +655,12 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       expect(helpLink).toHaveAttribute('href', '/help');
       expect(helpLink).toHaveClass('min-h-[44px]');
 
+      const monitoringLink = within(adminNav).getByRole('link', {
+        name: ptBRMessages['nav.monitoring'],
+      });
+      expect(monitoringLink).toHaveAttribute('href', '/monitoring');
+      expect(monitoringLink).toHaveClass('min-h-[44px]');
+
       const onboardingBanner = await screen.findByRole('region', {
         name: ptBRMessages['onboardingBanner.regionLabel'],
       });
@@ -689,6 +707,9 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       expect(
         within(managerNav).getByRole('link', { name: ptBRMessages['nav.help'] }),
       ).toBeInTheDocument();
+      expect(
+        within(managerNav).queryByRole('link', { name: ptBRMessages['nav.monitoring'] }),
+      ).not.toBeInTheDocument();
 
       const managerBanner = await screen.findByRole('region', {
         name: ptBRMessages['onboardingBanner.regionLabel'],
@@ -721,6 +742,9 @@ describe('App foundation shell, routing, theme and accessibility', () => {
       expect(
         within(memberNav).getByRole('link', { name: ptBRMessages['nav.help'] }),
       ).toBeInTheDocument();
+      expect(
+        within(memberNav).queryByRole('link', { name: ptBRMessages['nav.monitoring'] }),
+      ).not.toBeInTheDocument();
       expect(await axe(memberView.container)).toHaveNoViolations();
 
       memberView.unmount();
@@ -928,6 +952,129 @@ describe('App foundation shell, routing, theme and accessibility', () => {
         }),
       ).toBeInTheDocument();
       expect(await axe(demoMaintenanceView.container)).toHaveNoViolations();
+    },
+  );
+
+  it(
+    'exibe banners acessíveis de PWA offline/online e atualização segura (Mais tarde vs Atualizar agora) com 0 violações vitest-axe',
+    { timeout: 25_000 },
+    async () => {
+      const user = userEvent.setup();
+      let capturedOptions: PwaRegisterSwOptions | undefined;
+      const updateServiceWorker = vi.fn(async (_reloadPage?: boolean) => {});
+      const registerSW = vi.fn<PwaRegisterSwFn>((options) => {
+        capturedOptions = options;
+        return updateServiceWorker;
+      });
+
+      let isOnline = true;
+      const pwaController = createPwaController({
+        isServiceWorkerSupported: () => true,
+        isMswActive: () => false,
+        isOnline: () => isOnline,
+        registerSW,
+      });
+
+      const appContainer = await createIsolatedContainer();
+      const router = createMemoryRouter(appRoutes, {
+        initialEntries: ['/'],
+      });
+      const view = render(
+        <App container={appContainer} router={router} pwaController={pwaController} />,
+      );
+
+      await screen.findByRole('heading', {
+        level: 1,
+        name: ptBRMessages['foundation.title'],
+      });
+
+      await waitFor(() => {
+        expect(registerSW).toHaveBeenCalledTimes(1);
+      });
+      expect(capturedOptions?.immediate).toBe(false);
+
+      // Simula perda de conectividade -> exibe banner offline role="status" aria-live="polite"
+      isOnline = false;
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+      });
+
+      const offlineRegion = await screen.findByRole('region', {
+        name: ptBRMessages['pwa.offline.regionLabel'],
+      });
+      const offlineStatus = within(offlineRegion).getByRole('status');
+      expect(offlineStatus).toHaveAttribute('aria-live', 'polite');
+      expect(offlineStatus).toHaveTextContent(ptBRMessages['pwa.offline.description']);
+      expect(await axe(view.container)).toHaveNoViolations();
+
+      // Simula retorno online -> exibe banner de reconexão acessível
+      isOnline = true;
+      act(() => {
+        window.dispatchEvent(new Event('online'));
+      });
+      const reconnectedStatus = await within(
+        screen.getByRole('region', { name: ptBRMessages['pwa.offline.regionLabel'] }),
+      ).findByRole('status');
+      expect(reconnectedStatus).toHaveTextContent(ptBRMessages['pwa.offline.reconnectedTitle']);
+      expect(await axe(view.container)).toHaveNoViolations();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: ptBRMessages['pwa.offline.dismissReconnectedAction'],
+        }),
+      );
+      expect(
+        screen.queryByRole('region', { name: ptBRMessages['pwa.offline.regionLabel'] }),
+      ).not.toBeInTheDocument();
+
+      // Simula nova versão disponível (needRefresh)
+      act(() => {
+        capturedOptions?.onNeedRefresh?.();
+      });
+
+      const updateRegion = await screen.findByRole('region', {
+        name: ptBRMessages['pwa.update.regionLabel'],
+      });
+      const updateStatus = within(updateRegion).getByRole('status');
+      expect(updateStatus).toHaveAttribute('aria-live', 'polite');
+      expect(updateStatus).toHaveTextContent(ptBRMessages['pwa.update.description']);
+
+      const applyButton = within(updateRegion).getByRole('button', {
+        name: ptBRMessages['pwa.update.applyAction'],
+      });
+      const laterButton = within(updateRegion).getByRole('button', {
+        name: ptBRMessages['pwa.update.laterAction'],
+      });
+      expect(applyButton).toHaveClass('min-h-[44px]');
+      expect(laterButton).toHaveClass('min-h-[44px]');
+      expect(await axe(view.container)).toHaveNoViolations();
+
+      // "Mais tarde" oculta o banner sem chamar updateServiceWorker
+      await user.click(laterButton);
+      expect(
+        screen.queryByRole('region', { name: ptBRMessages['pwa.update.regionLabel'] }),
+      ).not.toBeInTheDocument();
+      expect(updateServiceWorker).not.toHaveBeenCalled();
+
+      // Novo aviso -> "Atualizar agora" aciona updateServiceWorker(true)
+      act(() => {
+        capturedOptions?.onNeedRefresh?.();
+      });
+      const reopenedUpdateRegion = await screen.findByRole('region', {
+        name: ptBRMessages['pwa.update.regionLabel'],
+      });
+      await user.click(
+        within(reopenedUpdateRegion).getByRole('button', {
+          name: ptBRMessages['pwa.update.applyAction'],
+        }),
+      );
+
+      await waitFor(() => {
+        expect(updateServiceWorker).toHaveBeenCalledTimes(1);
+        expect(updateServiceWorker).toHaveBeenCalledWith(true);
+      });
+
+      pwaController.dispose();
     },
   );
 });

@@ -8,13 +8,16 @@ import {
   IconLayoutKanban,
   IconLogout,
   IconMoon,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconSun,
   IconUserCircle,
+  IconWifi,
+  IconWifiOff,
   IconX,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useIntl } from 'react-intl';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useComposition } from '@/app/composition';
@@ -23,6 +26,7 @@ import {
   useNotifications,
   useOrganization,
   usePermission,
+  usePwa,
   useTheme,
   type ThemePreference,
 } from '@/app/providers';
@@ -34,7 +38,6 @@ import {
 } from '@/modules/notifications';
 import { toOnboardingChecklistView, type OnboardingStateView } from '@/modules/onboarding';
 import type { ResolveSearchResultAccessInput, SearchQuery } from '@/modules/search';
-import { GlobalSearchModal } from '@/modules/search/presentation';
 import type { MessageId } from '@/shared/i18n';
 import {
   asEntityId,
@@ -44,6 +47,12 @@ import {
   type OrganizationRole,
 } from '@/shared/kernel';
 import { Alert, AlertDescription, Badge, Button, cn } from '@/shared/ui';
+
+const LazyGlobalSearchModal = lazy(() =>
+  import('@/modules/search/presentation/global-search-modal').then((mod) => ({
+    default: mod.GlobalSearchModal,
+  })),
+);
 
 interface ThemeOption {
   readonly value: ThemePreference;
@@ -99,6 +108,15 @@ export function AppShell() {
   const navigate = useNavigate();
   const { env, eventBus, services } = useComposition();
   const { theme, setTheme } = useTheme();
+  const {
+    isOffline,
+    reconnectedNoticeVisible,
+    needRefresh,
+    isApplyingUpdate,
+    applyUpdate,
+    dismissUpdate,
+    dismissReconnectedNotice,
+  } = usePwa();
   const { isAuthenticated, user, logout } = useAuth();
   const {
     organizations,
@@ -356,6 +374,16 @@ export function AppShell() {
       }));
 
   const canViewOnboardingAndHelp = isAuthenticated && user !== null && activeOrganization !== null;
+  const canViewMonitoring =
+    isAuthenticated &&
+    user !== null &&
+    activeOrganization !== null &&
+    can(PERMISSION_CODES.ORGANIZATION_SETTINGS_MANAGE, {
+      kind: 'ORGANIZATION',
+      id: asEntityId(activeOrganization.id),
+      exists: true,
+      organizationId: activeOrganization.id,
+    });
 
   const isNotificationsOpen =
     canViewNotifications &&
@@ -818,6 +846,13 @@ export function AppShell() {
                         </li>
                       </>
                     ) : null}
+                    {canViewMonitoring ? (
+                      <li>
+                        <NavLink to="/monitoring" className={navLinkClassName}>
+                          {intl.formatMessage({ id: 'nav.monitoring' })}
+                        </NavLink>
+                      </li>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -1178,6 +1213,121 @@ export function AppShell() {
         </div>
       </header>
 
+      {isOffline ? (
+        <div
+          role="region"
+          aria-label={intl.formatMessage({ id: 'pwa.offline.regionLabel' })}
+          className="border-b border-amber-700/50 bg-amber-50 text-amber-950 dark:border-amber-400/60 dark:bg-amber-950/80 dark:text-amber-50"
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className="container flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <IconWifiOff
+                className="h-4 w-4 shrink-0 text-amber-900 dark:text-amber-300"
+                aria-hidden="true"
+              />
+              <Badge variant="outline">{intl.formatMessage({ id: 'pwa.offline.badge' })}</Badge>
+              <span className="font-semibold">
+                {intl.formatMessage({ id: 'pwa.offline.title' })}
+              </span>
+              <span className="text-xs">
+                {intl.formatMessage({ id: 'pwa.offline.description' })}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : reconnectedNoticeVisible ? (
+        <div
+          role="region"
+          aria-label={intl.formatMessage({ id: 'pwa.offline.regionLabel' })}
+          className="border-b border-emerald-700/40 bg-emerald-50 text-emerald-950 dark:border-emerald-400/50 dark:bg-emerald-950/70 dark:text-emerald-50"
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className="container flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <IconWifi
+                className="h-4 w-4 shrink-0 text-emerald-900 dark:text-emerald-300"
+                aria-hidden="true"
+              />
+              <span className="font-semibold">
+                {intl.formatMessage({ id: 'pwa.offline.reconnectedTitle' })}
+              </span>
+              <span className="text-xs">
+                {intl.formatMessage({ id: 'pwa.offline.reconnectedDescription' })}
+              </span>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={dismissReconnectedNotice}
+              className="min-h-[44px]"
+            >
+              {intl.formatMessage({ id: 'pwa.offline.dismissReconnectedAction' })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {needRefresh ? (
+        <div
+          role="region"
+          aria-label={intl.formatMessage({ id: 'pwa.update.regionLabel' })}
+          className="border-b border-sky-700/40 bg-sky-50 text-sky-950 dark:border-sky-400/50 dark:bg-sky-950/80 dark:text-sky-50"
+        >
+          <div
+            role="status"
+            aria-live="polite"
+            className="container flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <IconRefresh
+                className="h-4 w-4 shrink-0 text-sky-900 dark:text-sky-300"
+                aria-hidden="true"
+              />
+              <Badge variant="secondary">{intl.formatMessage({ id: 'pwa.update.badge' })}</Badge>
+              <span className="font-semibold">
+                {intl.formatMessage({ id: 'pwa.update.title' })}
+              </span>
+              <span className="text-xs">
+                {intl.formatMessage({ id: 'pwa.update.description' })}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isApplyingUpdate}
+                onClick={() => void applyUpdate()}
+                className="min-h-[44px]"
+              >
+                {intl.formatMessage({
+                  id: isApplyingUpdate ? 'pwa.update.applyingAction' : 'pwa.update.applyAction',
+                })}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isApplyingUpdate}
+                onClick={dismissUpdate}
+                className="min-h-[44px]"
+              >
+                {intl.formatMessage({ id: 'pwa.update.laterAction' })}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {showOnboardingBanner && activeOnboardingView !== null ? (
         <div
           role="region"
@@ -1230,14 +1380,18 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <GlobalSearchModal
-        isOpen={isSearchModalOpen}
-        canExecuteSearch={canExecuteSearch}
-        onClose={() => setSearchOpenForKey(null)}
-        onSearch={handleSearchFromModal}
-        onResolveDestination={handleResolveSearchDestinationFromModal}
-        onNavigateToRoute={handleNavigateFromSearchModal}
-      />
+      {isSearchModalOpen ? (
+        <Suspense fallback={null}>
+          <LazyGlobalSearchModal
+            isOpen={isSearchModalOpen}
+            canExecuteSearch={canExecuteSearch}
+            onClose={() => setSearchOpenForKey(null)}
+            onSearch={handleSearchFromModal}
+            onResolveDestination={handleResolveSearchDestinationFromModal}
+            onNavigateToRoute={handleNavigateFromSearchModal}
+          />
+        </Suspense>
+      ) : null}
 
       <footer className="border-t bg-muted/40">
         <div className="container flex flex-col gap-2 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">

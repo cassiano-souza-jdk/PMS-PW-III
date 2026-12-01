@@ -29,6 +29,8 @@ export {
   type PermissionResourceOverrides,
 } from './permission-context';
 export { PermissionProvider, type PermissionProviderProps } from './permission-provider';
+export { PwaContext, usePwa, type PwaContextValue } from './pwa-context';
+export { PwaProvider, type PwaProviderProps } from './pwa-provider';
 export { ThemeProvider, type ThemeProviderProps } from './theme-provider';
 export {
   THEME_PREFERENCES,
