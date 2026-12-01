@@ -4,7 +4,7 @@ export interface HelpActorProfileSnapshot {
   readonly organizationId: OrganizationId;
   readonly userId: UserId;
   readonly role: OrganizationRole;
-  readonly membershipStatus?: MembershipStatus;
+  readonly membershipStatus: MembershipStatus;
 }
 
 /**

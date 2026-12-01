@@ -223,7 +223,7 @@ const BOUNDARIES_POLICIES = [
       },
     ],
   },
-  // Blindagem mecânica do DAG acíclico entre módulos (ADR-0010 §3.4, ADR-0011 §3, ADR-0012 §3, ADR-0013 §4, ADR-0014 §4, ADR-0015 §2 & ADR-0016 §2).
+  // Blindagem mecânica do DAG acíclico entre módulos (ADR-0010 §3.4, ADR-0011 §3, ADR-0012 §3, ADR-0013 §4, ADR-0014 §4, ADR-0015 §2, ADR-0016 §2 & ADR-0017 §2).
   // Mantido antes da política de testes (`file: { categories: 'test' }`) para não bloquear `*.test.ts(x)`.
   createModuleDagDisallowPolicy(
     'tasks',
@@ -237,8 +237,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo tasks não pode importar diretamente projects, kanban, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports — ADR-0010..0016).',
+    'O módulo tasks não pode importar diretamente projects, kanban, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports — ADR-0010..0017).',
   ),
   createModuleDagDisallowPolicy(
     'projects',
@@ -253,8 +254,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo projects não pode importar diretamente teams, kanban, bottlenecks, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports ou @/shared/kernel — ADR-0010..0016).',
+    'O módulo projects não pode importar diretamente teams, kanban, bottlenecks, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports ou @/shared/kernel — ADR-0010..0017).',
   ),
   createModuleDagDisallowPolicy(
     'dependencies',
@@ -269,8 +271,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo dependencies não pode importar diretamente tasks, projects, kanban, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports — ADR-0011..0016).',
+    'O módulo dependencies não pode importar diretamente tasks, projects, kanban, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports — ADR-0011..0017).',
   ),
   createModuleDagDisallowPolicy(
     'impediments',
@@ -285,8 +288,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo impediments não pode importar diretamente tasks, projects, kanban, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports — ADR-0011..0016).',
+    'O módulo impediments não pode importar diretamente tasks, projects, kanban, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports — ADR-0011..0017).',
   ),
   createModuleDagDisallowPolicy(
     'bottlenecks',
@@ -305,8 +309,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo bottlenecks não pode importar diretamente focus, tasks, projects, kanban, dependencies, impediments, analytics, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports — ADR-0012..0016).',
+    'O módulo bottlenecks não pode importar diretamente focus, tasks, projects, kanban, dependencies, impediments, analytics, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports — ADR-0012..0017).',
   ),
   createModuleDagDisallowPolicy(
     'focus',
@@ -324,8 +329,9 @@ const BOUNDARIES_POLICIES = [
       'trash',
       'onboarding',
       'help',
+      'monitoring',
     ],
-    'O módulo focus não pode importar diretamente tasks, projects, kanban, dependencies, impediments, analytics, feedback, reports, search, backups, trash, onboarding ou help (use portas locais em application/ports — ADR-0012..0016).',
+    'O módulo focus não pode importar diretamente tasks, projects, kanban, dependencies, impediments, analytics, feedback, reports, search, backups, trash, onboarding, help ou monitoring (use portas locais em application/ports — ADR-0012..0017).',
   ),
   createModuleDagDisallowPolicy(
     'feedback',
@@ -347,11 +353,12 @@ const BOUNDARIES_POLICIES = [
       'demo',
       'onboarding',
       'help',
+      'monitoring',
       'users',
       'reports',
       'search',
     ],
-    'O módulo feedback não pode importar módulos de trabalho, analytics, reports, search, notificações, backups, lixeira, ajuda, equipes, convites, autenticação, demo, onboarding ou usuários (use portas locais em application/ports — ADR-0013..0016).',
+    'O módulo feedback não pode importar módulos de trabalho, analytics, reports, search, notificações, backups, lixeira, ajuda, monitoramento, equipes, convites, autenticação, demo, onboarding ou usuários (use portas locais em application/ports — ADR-0013..0017).',
   ),
   // ADR-0014 §4, ADR-0015 §2 & ADR-0016 §2: analytics consome apenas authorization e @/shared/*; dados operacionais chegam via AnalyticsWorkContextPort.
   createModuleDagDisallowPolicy(
@@ -655,6 +662,37 @@ const BOUNDARIES_POLICIES = [
       'demo',
     ],
     'O módulo help só pode importar authorization e @/shared/* (catálogo local puro — ADR-0016 §2).',
+  ),
+  // ADR-0017 §2: monitoring depende apenas de authorization e @/shared/* (proibido de todos os demais 24 módulos).
+  createModuleDagDisallowPolicy(
+    'monitoring',
+    [
+      'projects',
+      'kanban',
+      'tasks',
+      'dependencies',
+      'impediments',
+      'focus',
+      'bottlenecks',
+      'feedback',
+      'teams',
+      'users',
+      'organizations',
+      'invitations',
+      'authentication',
+      'analytics',
+      'reports',
+      'search',
+      'notifications',
+      'audit',
+      'backups',
+      'trash',
+      'settings',
+      'onboarding',
+      'help',
+      'demo',
+    ],
+    'O módulo monitoring só pode importar authorization e @/shared/* (contexto e sink composto via MonitoringContextPort e container.ts — ADR-0017 §2).',
   ),
   // app-shell: app-shell, app-composition, module-presentation, module-public-api e shared-* (proibido module-infrastructure)
   {

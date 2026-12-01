@@ -23,7 +23,7 @@ export interface SettingsActorProfileSnapshot {
   readonly organizationId: OrganizationId;
   readonly userId: UserId;
   readonly role: OrganizationRole;
-  readonly membershipStatus?: MembershipStatus;
+  readonly membershipStatus: MembershipStatus;
   readonly managedProjectIds: readonly ProjectId[];
   readonly participatedProjectIds: readonly ProjectId[];
   readonly managedTeamIds: readonly TeamId[];

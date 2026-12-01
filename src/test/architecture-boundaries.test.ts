@@ -1064,6 +1064,127 @@ describe(
       }
     });
 
+    it('blocks acyclic DAG violations in monitoring and bans monitoring from operational, analytical and transversal modules (ADR-0017 §2)', async () => {
+      const monitoringViolations = await lintSnippet(
+        [
+          "import { SUBTASK_STATUSES } from '@/modules/tasks';",
+          "import { PROJECT_STATUSES } from '@/modules/projects';",
+          "import { BOARD_COLUMN_ROLES } from '@/modules/kanban';",
+          "import { FEEDBACK_STATUSES } from '@/modules/feedback';",
+          "import { ANALYTICS_PERIOD_PRESETS } from '@/modules/analytics';",
+          "import { REPORT_KINDS } from '@/modules/reports';",
+          "import { SEARCH_ENTITY_TYPES } from '@/modules/search';",
+          "import { NOTIFICATION_CATEGORIES } from '@/modules/notifications';",
+          "import { AUDIT_CATEGORIES } from '@/modules/audit';",
+          "import { BACKUP_KINDS } from '@/modules/backups';",
+          "import { TRASH_ENTITY_TYPES } from '@/modules/trash';",
+          "import { createDefaultOrganizationSettings } from '@/modules/settings';",
+          "import { canSkipOnboardingStep } from '@/modules/onboarding';",
+          "import { HELP_ENTRY_TYPES } from '@/modules/help';",
+          "import { DEMO_SEED_VERSION } from '@/modules/demo';",
+          "import { normalizeEmail } from '@/modules/users';",
+          'export const forbiddenMonitoringImports = [',
+          '  SUBTASK_STATUSES,',
+          '  PROJECT_STATUSES,',
+          '  BOARD_COLUMN_ROLES,',
+          '  FEEDBACK_STATUSES,',
+          '  ANALYTICS_PERIOD_PRESETS,',
+          '  REPORT_KINDS,',
+          '  SEARCH_ENTITY_TYPES,',
+          '  NOTIFICATION_CATEGORIES,',
+          '  AUDIT_CATEGORIES,',
+          '  BACKUP_KINDS,',
+          '  TRASH_ENTITY_TYPES,',
+          '  createDefaultOrganizationSettings,',
+          '  canSkipOnboardingStep,',
+          '  HELP_ENTRY_TYPES,',
+          '  DEMO_SEED_VERSION,',
+          '  normalizeEmail,',
+          '];',
+        ].join('\n'),
+        'src/modules/monitoring/application/violation-dag.ts',
+      );
+      const authzMonitoringViolation = await lintSnippet(
+        [
+          "import { MONITORING_DATABASE_NAME } from '@/modules/monitoring';",
+          'export const forbiddenAuthzMonitoringImport = MONITORING_DATABASE_NAME;',
+        ].join('\n'),
+        'src/modules/authorization/domain/violation-dag-monitoring.ts',
+      );
+      const monitoringBannedFrom = await Promise.all(
+        [
+          'tasks',
+          'projects',
+          'dependencies',
+          'impediments',
+          'bottlenecks',
+          'focus',
+          'feedback',
+          'analytics',
+          'reports',
+          'search',
+          'notifications',
+          'audit',
+          'backups',
+          'trash',
+          'settings',
+          'onboarding',
+          'help',
+        ].map((sourceModule) =>
+          lintSnippet(
+            [
+              "import { MONITORING_DATABASE_NAME } from '@/modules/monitoring';",
+              'export const forbiddenMonitoringImport = MONITORING_DATABASE_NAME;',
+            ].join('\n'),
+            `src/modules/${sourceModule}/application/violation-dag-monitoring.ts`,
+          ),
+        ),
+      );
+
+      expect(
+        monitoringViolations.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(16);
+      expect(
+        authzMonitoringViolation.filter(
+          (msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2,
+        ),
+      ).toHaveLength(1);
+      for (const messages of monitoringBannedFrom) {
+        expect(
+          messages.filter((msg) => msg.ruleId === 'boundaries/dependencies' && msg.severity === 2),
+        ).toHaveLength(1);
+      }
+    });
+
+    it('allows legitimate monitoring dependencies on authorization and @/shared/* and preserves monitoring test files (ADR-0017 §2)', async () => {
+      const validMonitoringDomainMessages = await lintSnippet(
+        [
+          "import { ValidationError } from '@/shared/errors';",
+          "import { asOrganizationId } from '@/shared/kernel';",
+          'export const validMonitoringDomainImports = [ValidationError, asOrganizationId];',
+        ].join('\n'),
+        'src/modules/monitoring/domain/valid-dag.ts',
+      );
+      const validMonitoringAppMessages = await lintSnippet(
+        [
+          "import { PERMISSION_CODES } from '@/modules/authorization';",
+          "import { asOrganizationId } from '@/shared/kernel';",
+          "import { redactSensitiveData } from '@/shared/logging';",
+          'export const validMonitoringAppImports = [PERMISSION_CODES, asOrganizationId, redactSensitiveData];',
+        ].join('\n'),
+        'src/modules/monitoring/application/valid-dag.ts',
+      );
+      const [monitoringDomainTestResult] = await eslint.lintFiles([
+        path.resolve(WORKSPACE_ROOT, 'src/modules/monitoring/domain/monitoring.test.ts'),
+      ]);
+
+      expect(validMonitoringDomainMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(validMonitoringAppMessages.filter((msg) => msg.severity === 2)).toEqual([]);
+      expect(monitoringDomainTestResult?.messages.filter((msg) => msg.severity === 2)).toEqual([]);
+    });
+
     it('blocks circular dependencies between real files (import-x/no-cycle)', async () => {
       const [result] = await eslint.lintFiles([path.join(TMP_ALPHA_DIR, 'domain', 'cycle-a.ts')]);
       if (!result) {

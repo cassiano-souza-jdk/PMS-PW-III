@@ -161,6 +161,19 @@ describe('Shared Kernel — Organization Isolation, SoftDelete & Pagination', ()
       }),
     ).toThrow(AuthorizationError);
 
+    expect(() =>
+      assertActiveOrganizationMembership({
+        organizationExists: true,
+        organizationId: orgA,
+        profile: {
+          organizationId: orgA,
+        } as unknown as {
+          readonly organizationId: typeof orgA;
+          readonly membershipStatus: typeof MEMBERSHIP_STATUSES.ACTIVE;
+        },
+      }),
+    ).toThrow(AuthorizationError);
+
     const active = assertActiveOrganizationMembership({
       organizationExists: true,
       organizationId: orgA,
