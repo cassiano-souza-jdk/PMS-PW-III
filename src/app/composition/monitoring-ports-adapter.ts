@@ -6,6 +6,7 @@ import {
   computeLogExpiresAt,
   isTechnicalLogSource,
   resolveOrganizationScopeKey,
+  sanitizeInlineSecrets,
   truncateSafeText,
   type MonitoringActorProfileSnapshot,
   type MonitoringAuditEntry,
@@ -43,9 +44,6 @@ import { resolveActorAuthorizationProfile } from './authorization-ports-adapter'
 import type { AppRepositoriesRegistry } from './repositories-registry';
 
 const MAX_SAFE_TEXT_LENGTH = 500;
-const BEARER_TOKEN_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
-const INLINE_KEY_VALUE_SECRET_PATTERN =
-  /\b(password|passwd|secret|token|accessToken|refreshToken|apiKey|privateKey|credential|authorization)\s*[:=]\s*(?!Bearer\b)([^\s,;]+)/gi;
 
 export interface MonitoringPortsAdapterOptions {
   readonly repositories: AppRepositoriesRegistry;
@@ -130,17 +128,8 @@ async function detectServiceWorkerStatus(
   return 'IDLE';
 }
 
-function sanitizeInlineSecrets(text: string): string {
-  return text
-    .replace(BEARER_TOKEN_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED_VALUE}`)
-    .replace(
-      INLINE_KEY_VALUE_SECRET_PATTERN,
-      (_match, keyName: string) => `${keyName}=${REDACTED_VALUE}`,
-    );
-}
-
 function sanitizeTextForLog(raw: string): string {
-  const scrubbed = sanitizeInlineSecrets(raw.trim());
+  const scrubbed = sanitizeInlineSecrets(raw.trim(), REDACTED_VALUE);
   return truncateSafeText(scrubbed.length > 0 ? scrubbed : '[empty]', MAX_SAFE_TEXT_LENGTH);
 }
 

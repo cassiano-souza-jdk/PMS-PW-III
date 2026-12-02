@@ -16,6 +16,7 @@ export {
   isTechnicalLogLevel,
   isTechnicalLogSource,
   resolveOrganizationScopeKey,
+  sanitizeInlineSecrets,
   toTechnicalLogFilters,
   triggerMonitoringExportDownload,
   truncateSafeText,

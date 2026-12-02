@@ -22,7 +22,7 @@ import {
   type PaginationParams,
   type UserId,
 } from '@/shared/kernel';
-import { redactSensitiveData } from '@/shared/logging';
+import { REDACTED_VALUE, redactSensitiveData } from '@/shared/logging';
 import {
   GLOBAL_MONITORING_SCOPE_KEY,
   MAX_TECHNICAL_LOG_RECORDS,
@@ -35,6 +35,7 @@ import {
   assertValidMonitoringQueryFilters,
   computeLogExpiresAt,
   resolveOrganizationScopeKey,
+  sanitizeInlineSecrets,
   truncateSafeText,
   type MonitoringDiagnosticsSnapshot,
   type MonitoringPersistenceMode,
@@ -182,9 +183,17 @@ function sanitizeEntryForOutput(entry: TechnicalLogEntry): TechnicalLogEntry {
   const sanitizedContext = redactContextRecord(entry.context);
   return Object.freeze({
     ...entry,
-    message: truncateSafeText(entry.message, MAX_SAFE_TEXT_LENGTH),
+    message: truncateSafeText(
+      sanitizeInlineSecrets(entry.message, REDACTED_VALUE),
+      MAX_SAFE_TEXT_LENGTH,
+    ),
     ...(entry.stackSummary !== undefined
-      ? { stackSummary: truncateSafeText(entry.stackSummary, MAX_SAFE_TEXT_LENGTH) }
+      ? {
+          stackSummary: truncateSafeText(
+            sanitizeInlineSecrets(entry.stackSummary, REDACTED_VALUE),
+            MAX_SAFE_TEXT_LENGTH,
+          ),
+        }
       : {}),
     ...(sanitizedContext !== undefined ? { context: sanitizedContext } : {}),
   });
@@ -368,7 +377,10 @@ export class MonitoringService {
       ...(resolvedOrgId !== undefined ? { organizationId: resolvedOrgId } : {}),
       level: parsed.level,
       source: parsed.source,
-      message: truncateSafeText(parsed.message, MAX_SAFE_TEXT_LENGTH),
+      message: truncateSafeText(
+        sanitizeInlineSecrets(parsed.message, REDACTED_VALUE),
+        MAX_SAFE_TEXT_LENGTH,
+      ),
       occurredAt,
       expiresAt,
       ...(parsed.correlationId !== undefined
@@ -377,7 +389,12 @@ export class MonitoringService {
       ...(parsed.routePath !== undefined ? { routePath: parsed.routePath } : {}),
       ...(parsed.errorName !== undefined ? { errorName: parsed.errorName } : {}),
       ...(parsed.stackSummary !== undefined
-        ? { stackSummary: truncateSafeText(parsed.stackSummary, MAX_SAFE_TEXT_LENGTH) }
+        ? {
+            stackSummary: truncateSafeText(
+              sanitizeInlineSecrets(parsed.stackSummary, REDACTED_VALUE),
+              MAX_SAFE_TEXT_LENGTH,
+            ),
+          }
         : {}),
       ...(safeContext !== undefined ? { context: safeContext } : {}),
     });

@@ -15,6 +15,7 @@ import {
   isTechnicalLogLevel,
   isTechnicalLogSource,
   resolveOrganizationScopeKey,
+  sanitizeInlineSecrets,
   selectExpiredTechnicalLogs,
   truncateSafeText,
 } from './monitoring';
@@ -125,5 +126,46 @@ describe('Monitoring Domain — Constants, Retention TTL & Pure Helpers (ADR-001
         toOccurredAt: asIsoDateTime('2026-12-01T00:00:00.000Z'),
       }),
     ).toThrow(ValidationError);
+  });
+
+  it('scrubs inline Bearer tokens and key-value secrets without leaking regex state or altering normal text', () => {
+    expect(
+      sanitizeInlineSecrets(
+        'Request failed with Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc-123_~+/=',
+      ),
+    ).toBe('Request failed with Authorization: Bearer [REDACTED]');
+
+    expect(sanitizeInlineSecrets('Login failed password=superSecret123')).toBe(
+      'Login failed password=[REDACTED]',
+    );
+    expect(sanitizeInlineSecrets('Header token: raw-token-999')).toBe('Header token:[REDACTED]');
+    expect(sanitizeInlineSecrets('Payload accessToken="quoted secret value"')).toBe(
+      'Payload accessToken=[REDACTED]',
+    );
+    expect(sanitizeInlineSecrets("Header cookie='abc-cookie-123'")).toBe(
+      'Header cookie=[REDACTED]',
+    );
+    expect(sanitizeInlineSecrets('Trace sessionId=sess_xyz_001, ok')).toBe(
+      'Trace sessionId=[REDACTED], ok',
+    );
+
+    const multipleSecrets =
+      'passwd=p1 secret:s2 refreshToken="r 3" apiKey=\'k4\' privateKey=pk5 credential=cr6 authorization=Basic123 Bearer jwt.part1.part2';
+    expect(sanitizeInlineSecrets(multipleSecrets)).toBe(
+      'passwd=[REDACTED] secret:[REDACTED] refreshToken=[REDACTED] apiKey=[REDACTED] privateKey=[REDACTED] credential=[REDACTED] authorization=[REDACTED] Bearer [REDACTED]',
+    );
+
+    // Stateless invocation across consecutive calls
+    expect(sanitizeInlineSecrets('token=first-secret')).toBe('token=[REDACTED]');
+    expect(sanitizeInlineSecrets('token=second-secret')).toBe('token=[REDACTED]');
+
+    // Preserves non-sensitive text intact
+    const normalMessage = 'Project task #42 saved in 18ms (route=/projects/abc, status=200)';
+    expect(sanitizeInlineSecrets(normalMessage)).toBe(normalMessage);
+
+    // Respects custom redactedValue parameter
+    expect(sanitizeInlineSecrets('Bearer tok-123 password=abc cookie="x y"', '[MASKED]')).toBe(
+      'Bearer [MASKED] password=[MASKED] cookie=[MASKED]',
+    );
   });
 });
