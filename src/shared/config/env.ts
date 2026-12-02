@@ -44,7 +44,7 @@ const envBooleanSchema = z.preprocess((value: unknown): unknown => {
 export const envSchema = z.object({
   VITE_APP_NAME: z.string().trim().min(1).default('PMS — Project Management System'),
   VITE_APP_ENV: z.enum(APP_ENV_VALUES).default('development'),
-  VITE_APP_VERSION: z.string().trim().min(1).default('0.1.0'),
+  VITE_APP_VERSION: z.string().trim().min(1).default('1.0.0'),
   VITE_LOG_LEVEL: z.enum(LOG_LEVEL_VALUES).default('info'),
   VITE_ENABLE_DEMO_MODE: envBooleanSchema,
 });

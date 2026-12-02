@@ -48,6 +48,12 @@ jobs:
       - name: Build production bundle
         run: pnpm build
 
+      - name: Verify PWA and release build artifacts
+        run: |
+          for file in dist/index.html dist/sw.js dist/manifest.webmanifest dist/icons/pms-icon-192.png dist/icons/pms-icon-512.png; do
+            test -s "$file" || { echo "Missing or empty build artifact: $file" >&2; exit 1; }
+          done
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:

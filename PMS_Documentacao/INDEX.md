@@ -1,6 +1,6 @@
 # Índice do pacote PMS
 
-Total de arquivos Markdown: 45
+Total de arquivos Markdown: 46
 
 -   `ACCESSIBILITY.md`
 -   `ADR/ADR-0001-modular-layered-architecture.md`
@@ -20,6 +20,7 @@ Total de arquivos Markdown: 45
 -   `ADR/ADR-0015-notifications-audit-and-global-search-architecture.md`
 -   `ADR/ADR-0016-backups-trash-settings-onboarding-and-help-architecture.md`
 -   `ADR/ADR-0017-pwa-monitoring-accessibility-and-optimizations-architecture.md`
+-   `ADR/ADR-0018-release-homologation-and-deployment-architecture.md`
 -   `AGENT-ROLES.md`
 -   `AGENT-WORKFLOW.md`
 -   `AGENTS.md`
