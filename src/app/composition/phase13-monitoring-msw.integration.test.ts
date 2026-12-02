@@ -629,4 +629,64 @@ describe('Phase 13 — MonitoringDatabase, Composite LogSink & MSW v2 §16 Integ
       container.services.trash.listTrashItems(DEMO_ADMIN_USER_ID, DEMO_ORG_ID),
     ).rejects.toThrow(AuthorizationError);
   });
+
+  it('DN-04 regression: POST /api/v1/monitoring/client-logs scrubs inline Bearer, password=, token=, cookie= and sessionId= in message and stackSummary across 201 response, Dexie persistence, GET logs, and export', async () => {
+    const postRes = await fetch('http://localhost/api/v1/monitoring/client-logs', {
+      method: 'POST',
+      headers: {
+        ...headersFor(DEMO_ADMIN_USER_ID),
+        [HTTP_HEADERS.ORGANIZATION_ID]: DEMO_ORG_ID,
+      },
+      body: JSON.stringify({
+        level: TECHNICAL_LOG_LEVELS.ERROR,
+        source: TECHNICAL_LOG_SOURCES.NETWORK,
+        message:
+          'HTTP 500 Authorization: Bearer msw-inline-jwt-secret password=msw-inline-pass token=msw-inline-tok',
+        stackSummary:
+          'FetchError: cookie=msw-inline-cookie sessionId=msw-inline-sess\n  at fetchClient.ts:33',
+        routePath: '/projects',
+      }),
+    });
+    expect(postRes.status).toBe(201);
+    const postJson = (await postRes.json()) as { data: TechnicalLogEntry };
+    expect(postJson.data.message).toContain(`Bearer ${REDACTED_VALUE}`);
+    expect(postJson.data.message).toContain(`password=${REDACTED_VALUE}`);
+    expect(postJson.data.message).toContain(`token=${REDACTED_VALUE}`);
+    expect(postJson.data.stackSummary).toContain(`cookie=${REDACTED_VALUE}`);
+    expect(postJson.data.stackSummary).toContain(`sessionId=${REDACTED_VALUE}`);
+
+    const persistedRaw = await container.monitoringDb.technicalLogs.get(postJson.data.id);
+    expect(persistedRaw).toBeDefined();
+    expect(persistedRaw?.message).not.toContain('msw-inline-jwt-secret');
+    expect(persistedRaw?.message).not.toContain('msw-inline-pass');
+    expect(persistedRaw?.message).not.toContain('msw-inline-tok');
+    expect(persistedRaw?.stackSummary).not.toContain('msw-inline-cookie');
+    expect(persistedRaw?.stackSummary).not.toContain('msw-inline-sess');
+
+    const logsRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/logs?page=1&pageSize=20`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(logsRes.status).toBe(200);
+    const logsText = await logsRes.text();
+
+    const exportRes = await fetch(
+      `http://localhost/api/v1/organizations/${DEMO_ORG_ID}/monitoring/export?includeGlobalScope=false`,
+      { headers: headersFor(DEMO_ADMIN_USER_ID) },
+    );
+    expect(exportRes.status).toBe(200);
+    const exportText = await exportRes.text();
+
+    for (const leakedValue of [
+      'msw-inline-jwt-secret',
+      'msw-inline-pass',
+      'msw-inline-tok',
+      'msw-inline-cookie',
+      'msw-inline-sess',
+    ]) {
+      expect(JSON.stringify(postJson)).not.toContain(leakedValue);
+      expect(logsText).not.toContain(leakedValue);
+      expect(exportText).not.toContain(leakedValue);
+    }
+  });
 });
