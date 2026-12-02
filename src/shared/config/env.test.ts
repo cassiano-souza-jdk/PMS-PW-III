@@ -9,7 +9,7 @@ describe('parseEnv', () => {
     expect(parsed).toEqual({
       VITE_APP_NAME: 'PMS — Project Management System',
       VITE_APP_ENV: 'development',
-      VITE_APP_VERSION: '0.1.0',
+      VITE_APP_VERSION: '1.0.0',
       VITE_LOG_LEVEL: 'info',
       VITE_ENABLE_DEMO_MODE: true,
     });
