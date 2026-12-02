@@ -202,6 +202,19 @@ export function truncateSafeText(value: string, maxLength = 500): string {
   return `${value.slice(0, maxLength - 3)}...`;
 }
 
+export function sanitizeInlineSecrets(text: string, redactedValue = '[REDACTED]'): string {
+  const bearerTokenPattern = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+  const inlineKeyValueSecretPattern =
+    /\b(password|passwd|secret|token|accessToken|refreshToken|apiKey|privateKey|credential|authorization|cookie|sessionId)\s*([:=])\s*(?!Bearer\b)([^\s,;'"]+|"[^"]*"|'[^']*')/gi;
+
+  return text
+    .replace(bearerTokenPattern, (_match, prefix: string) => `${prefix}${redactedValue}`)
+    .replace(
+      inlineKeyValueSecretPattern,
+      (_match, keyName: string, separator: string) => `${keyName}${separator}${redactedValue}`,
+    );
+}
+
 export function assertValidMonitoringQueryFilters(
   filters: TechnicalLogFilters = {},
 ): TechnicalLogFilters {
