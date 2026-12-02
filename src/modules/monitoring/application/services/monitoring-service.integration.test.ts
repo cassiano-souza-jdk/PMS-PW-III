@@ -515,6 +515,80 @@ describe('MonitoringService — Validation, Redaction, RBAC/ABAC, Purge & Export
     expect(serialized).toContain('non-sensitive-diagnostic');
   });
 
+  it('DN-04: redacts inline secrets (Bearer, password=, token=, cookie=, sessionId=) in message and stackSummary before IndexedDB persistence and on legacy reads/exports', async () => {
+    const recorded = await service.recordTechnicalLog({
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.ERROR,
+      source: TECHNICAL_LOG_SOURCES.NETWORK,
+      message:
+        'Request failed with Authorization: Bearer inline-jwt-secret-001 password=inline-pass-002 token=inline-tok-003',
+      stackSummary:
+        'NetworkError: cookie=inline-cookie-004 sessionId=inline-sess-005\n  at client.ts:88',
+    });
+
+    expect(recorded.message).toContain(`Bearer ${REDACTED_VALUE}`);
+    expect(recorded.message).toContain(`password=${REDACTED_VALUE}`);
+    expect(recorded.message).toContain(`token=${REDACTED_VALUE}`);
+    expect(recorded.message).not.toContain('inline-jwt-secret-001');
+    expect(recorded.message).not.toContain('inline-pass-002');
+    expect(recorded.message).not.toContain('inline-tok-003');
+    expect(recorded.stackSummary).toContain(`cookie=${REDACTED_VALUE}`);
+    expect(recorded.stackSummary).toContain(`sessionId=${REDACTED_VALUE}`);
+    expect(recorded.stackSummary).not.toContain('inline-cookie-004');
+    expect(recorded.stackSummary).not.toContain('inline-sess-005');
+
+    // Confirm raw IndexedDB record in pms_monitoring_db is already scrubbed before storage
+    const persistedRaw = await monitoringDb.technicalLogs.get(recorded.id);
+    expect(persistedRaw).toBeDefined();
+    expect(persistedRaw?.message).not.toContain('inline-jwt-secret-001');
+    expect(persistedRaw?.message).not.toContain('inline-pass-002');
+    expect(persistedRaw?.message).not.toContain('inline-tok-003');
+    expect(persistedRaw?.stackSummary).not.toContain('inline-cookie-004');
+    expect(persistedRaw?.stackSummary).not.toContain('inline-sess-005');
+
+    // Insert legacy unredacted record directly into IndexedDB technicalLogs store
+    const legacyInlineId = asTechnicalLogId('77777777-7777-4777-8777-777777777702');
+    await monitoringDb.technicalLogs.add({
+      id: legacyInlineId,
+      organizationScopeKey: ORG_A_ID,
+      organizationId: ORG_A_ID,
+      level: TECHNICAL_LOG_LEVELS.WARN,
+      source: TECHNICAL_LOG_SOURCES.LOGGER,
+      message:
+        'Legacy inline leak Bearer legacy-inline-jwt password=legacy-inline-pass token=legacy-inline-tok',
+      stackSummary:
+        'Error: cookie=legacy-inline-cookie sessionId=legacy-inline-sess\n  at legacy.ts:12',
+      occurredAt: asIsoDateTime('2026-11-30T11:00:00.000Z'),
+      expiresAt: asIsoDateTime('2026-12-30T11:00:00.000Z'),
+    });
+
+    const listed = await service.listTechnicalLogs(ADMIN_USER_ID, ORG_A_ID);
+    expect(listed.total).toBe(2);
+    const legacyListed = listed.items.find((item) => item.id === legacyInlineId);
+    expect(legacyListed?.message).toContain(`Bearer ${REDACTED_VALUE}`);
+    expect(legacyListed?.message).toContain(`password=${REDACTED_VALUE}`);
+    expect(legacyListed?.message).toContain(`token=${REDACTED_VALUE}`);
+    expect(legacyListed?.stackSummary).toContain(`cookie=${REDACTED_VALUE}`);
+    expect(legacyListed?.stackSummary).toContain(`sessionId=${REDACTED_VALUE}`);
+
+    const exported = await service.exportDiagnosticsJson(ADMIN_USER_ID, ORG_A_ID);
+    const serialized = JSON.stringify(exported);
+    for (const leakedValue of [
+      'inline-jwt-secret-001',
+      'inline-pass-002',
+      'inline-tok-003',
+      'inline-cookie-004',
+      'inline-sess-005',
+      'legacy-inline-jwt',
+      'legacy-inline-pass',
+      'legacy-inline-tok',
+      'legacy-inline-cookie',
+      'legacy-inline-sess',
+    ]) {
+      expect(serialized).not.toContain(leakedValue);
+    }
+  });
+
   it('enforces explicit deny override, denies admin-exclusive grants to MEMBER, degrades safely on QuotaExceededError, and enforces DN-08 #2 fail-closed membershipStatus', async () => {
     // Explicit deny blocks ADMIN; PermissionGrant cannot override adminExclusiveRule for MEMBER
     await expect(service.listTechnicalLogs(EXPLICIT_DENY_ADMIN_ID, ORG_A_ID)).rejects.toThrow(
